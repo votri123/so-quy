@@ -1,6 +1,6 @@
 /* Có mạng thì luôn lấy bản mới, mất mạng thì mở bản đã lưu. */
-const C='so-quy-app-2';
-const F=['./','style.css?v=2','export.js?v=2','app.js?v=2','manifest.webmanifest','icons/192.png','icons/180.png',...['latin','vietnamese'].flatMap(s=>[400,500,600,700].map(w=>`fonts/${s}-${w}.woff2`))];
+const C='so-quy-app-3';
+const F=['./','style.css?v=3','export.js?v=3','app.js?v=3','manifest.webmanifest','icons/192.png','icons/180.png',...['latin','vietnamese'].flatMap(s=>[400,500,600,700].map(w=>`fonts/${s}-${w}.woff2`))];
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('so-quy-app-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{

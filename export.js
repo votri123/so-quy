@@ -9,7 +9,7 @@ function toXlsx({head,rows,foot}){
  const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',M='http://schemas.openxmlformats.org/',S=M+'spreadsheetml/2006/main',R=M+'officeDocument/2006/relationships',P=M+'package/2006/';
  const clean=s=>esc(s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,''));
  // kiểu ô: 0 thường, 1 tiêu đề, 2 ngày, 3 tiền, 4 chữ đậm, 5 tiền đậm
- const row=(r,i,b)=>`<row r="${i}">`+r.map((v,c)=>{const ref=`r="${'ABCDE'[c]}${i}"`;
+ const row=(r,i,b)=>`<row r="${i}">`+r.map((v,c)=>{const ref=`r="${'ABCDEFG'[c]}${i}"`;
   if(v==='')return'';
   if(v.d){const[y,m,d]=v.d.split('-').map(Number);return`<c ${ref} s="2"><v>${Date.UTC(y,m-1,d)/864e5+25569}</v></c>`}
   if(typeof v==='number')return`<c ${ref} s="${b?5:3}"><v>${v}</v></c>`;
@@ -21,7 +21,7 @@ function toXlsx({head,rows,foot}){
  'xl/workbook.xml':`<workbook xmlns="${S}" xmlns:r="${R}"><sheets><sheet name="Sổ quỹ" sheetId="1" r:id="rId1"/></sheets></workbook>`,
  'xl/_rels/workbook.xml.rels':`<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
  'xl/styles.xml':`<styleSheet xmlns="${S}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD84A"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">${[[0,0,0],[0,1,2],[164,0,0],[3,0,0],[0,1,0],[3,1,0]].map(([n,f,l])=>`<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')}</cellXfs></styleSheet>`,
- 'xl/worksheets/sheet1.xml':`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,16,18,36,26].map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`};
+ 'xl/worksheets/sheet1.xml':`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,16,18,40,26,30].slice(0,head.length).map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`};
  return zip(Object.entries(files).map(([n,t])=>[n,X+t]));
 }
 /* đóng gói .zip không nén, đủ cho định dạng .xlsx */

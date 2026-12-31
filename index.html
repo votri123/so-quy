@@ -6,25 +6,32 @@
 <meta name="theme-color" content="#f1f5f3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#08140f" media="(prefers-color-scheme:dark)">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sổ quỹ">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
-<script>try{const t=localStorage.getItem('so-quy-giaodien');if(t)document.documentElement.dataset.theme=t}catch{}</script>
-<link rel="stylesheet" href="style.css?v=2">
+<script>try{const d=document.documentElement.dataset,t=localStorage.getItem('so-quy-giaodien');if(t)d.theme=t;d.acc=localStorage.getItem('so-quy-tk')||'vcb'}catch{}</script>
+<link rel="stylesheet" href="style.css?v=3">
 </head><body>
+<header id="top"><b id="appName"></b><div id="acc" role="group" aria-label="Chọn tài khoản"></div></header>
 <main id="app"><noscript>Cần bật JavaScript để dùng sổ quỹ.</noscript></main>
 <nav id="nav" aria-label="Menu chính"></nav>
 <dialog id="sheet" aria-labelledby="shT"><form id="fTx" novalidate autocomplete="off">
  <div class="head"><h2 id="shT">Ghi giao dịch</h2><button type="button" data-close aria-label="Đóng"></button></div>
- <div class="seg" role="group" aria-label="Loại giao dịch"><button type="button" data-kind="thu">Tiền vào (Thu)</button><button type="button" data-kind="chi">Tiền ra (Chi)</button></div>
+ <div class="seg" role="group" aria-label="Loại giao dịch"><button type="button" data-kind="thu">Tiền vào (Thu)</button><button type="button" data-kind="chi">Tiền ra (Chi)</button><button type="button" data-kind="chuyen">Chuyển nội bộ</button></div>
  <div class="amount"><label class="sr" for="amt">Số tiền</label><input id="amt" inputmode="none" placeholder="0"><span>₫</span></div>
  <p class="after" id="after"></p>
+ <div class="two" id="rowMove"><label class="field" for="from">Từ<select id="from"></select></label><label class="field" for="to">Sang<select id="to"></select></label></div>
  <label class="field" for="who"><span id="whoL"></span><input id="who" maxlength="200" enterkeyhint="done"></label>
  <div class="chips" id="chips"></div>
- <label class="field" for="day">Ngày<input id="day" type="date"></label>
+ <div class="two" id="rowDay"><label class="field" for="jar" id="jarF"><span id="jarL">Hũ chi</span><select id="jar"></select></label><label class="field" for="fund" id="fundF">Quỹ<select id="fund"></select></label><label class="field" for="day">Ngày<input id="day" type="date"></label></div>
  <div class="keys" id="keys"></div>
  <div class="acts"><button type="button" class="btn" id="again">Lưu, ghi tiếp</button><button class="btn main" id="save">Lưu</button></div>
 </form></dialog>
 <dialog id="ask" aria-labelledby="askT"><form id="fAsk"><h2 id="askT"></h2><p id="askP"></p>
  <div class="acts"><button type="button" class="btn" data-close>Hủy</button><button class="btn" id="askY"></button></div></form></dialog>
+<dialog id="goal" aria-labelledby="goalT"><form id="fGoal" novalidate autocomplete="off"><h2 id="goalT"></h2>
+ <label class="field" for="gAmt">Số tiền mục tiêu (₫)<input id="gAmt" inputmode="numeric" placeholder="0"></label>
+ <label class="field" for="gDay">Ngày dự kiến hoàn thành (không bắt buộc)<input id="gDay" type="date"></label>
+ <button type="button" class="link" id="gDel">Bỏ mục tiêu này</button>
+ <div class="acts"><button type="button" class="btn" data-close>Hủy</button><button class="btn main">Lưu mục tiêu</button></div></form></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden aria-label="Chọn file sao lưu">
 <div id="toast" role="status" popover="manual" hidden></div>
-<script src="export.js?v=2"></script><script src="app.js?v=2"></script>
+<script src="export.js?v=3"></script><script src="app.js?v=3"></script>
 </body></html>
