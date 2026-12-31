@@ -47,11 +47,12 @@ function load(){
 }
 function commit(next){
  if(!put(KEY,JSON.stringify(next))){toast('Chưa lưu được: trình duyệt đang chặn hoặc đã hết chỗ lưu.');return false}
- db=next;compute();draw();return true;
+ const o=Sync.changes(db,next);db=next;Sync.push(o);compute();draw();return true;
 }
 // sửa trên một bản sao rồi mới lưu, nên hai dòng chuyển tiền luôn được lưu cùng lúc
 const edit=fn=>{const n=structuredClone(db);fn(n.books,n);return commit(n)};
-const undo=msg=>{const old=db;return()=>toast(msg,'Hoàn tác',()=>{commit(old);if($('sheet').open)sheetState()})};
+// hoàn tác chỉ đảo đúng phần vừa đổi, không đụng tới thay đổi mới về từ máy khác
+const undo=msg=>{const old=db;return()=>{const back=Sync.changes(db,old);toast(msg,'Hoàn tác',()=>{commit(Sync.applyTo(db,back));if($('sheet').open)sheetState()})}};
 const byTime=(x,y)=>x.date<y.date?-1:x.date>y.date?1:(x.at||0)-(y.at||0)||(x.id<y.id?-1:x.id>y.id?1:0);
 // luôn tính lại toàn bộ: theo ngày, rồi theo thứ tự nhập
 function compute(){
@@ -174,9 +175,17 @@ const quickDuo=()=>{
  const m=today().slice(0,7),n=FUNDS.map(b=>{const s=sums(inMonth(C[b].list,m));return[b,s.thu-s.chi]}).sort((a,b)=>b[1]-a[1])[0],gs=FUNDS.map(goalOf),need=gs.reduce((t,g)=>t+(g?.need||0),0),has=gs.some(g=>g?.date);
  return`<section class="panel full"><div class="head"><h2>Báo cáo nhanh</h2><a class="link" href="#bao-cao">Báo cáo tổng quát</a></div><div class="quick"><span>Tổng tài sản cả 3 quỹ<b>${M(scope(FUNDS).bal)}</b></span><span>Quỹ tăng nhanh nhất tháng này<b>${n[1]>0?bName(n[0]):'Chưa có quỹ nào tăng'}</b>${n[1]>0?'+'+M(n[1]):''}</span><span>Cần góp thêm tháng này<b>${has?M(need):'Chưa đặt hạn'}</b>${has?(need?'để kịp các mục tiêu có hạn':'Đã góp đủ cho tháng này'):'Đặt ngày hoàn thành cho mục tiêu để xem'}</span></div></section>`;
 };
+const SAY={off:['','Chưa bật'],busy:['warn','Đang kết nối…'],live:['ok','Đã đồng bộ'],wait:['warn','Đang chờ mạng để gửi'],out:['over','Cần đăng nhập lại'],error:['over','Đang gặp lỗi']};
+function syncBox(){
+ const s=Sync.state,on=Sync.linked(),[c,t]=SAY[s],w=Sync.waiting;
+ return`<p style="font-weight:600">${c?`<i class="dot st-${c}"></i>`:''}${t}${on&&w&&s!=='live'?` (${num(w)} thay đổi)`:''}</p>${Sync.err?`<p class="neg">${esc(Sync.err)}</p>`:''}
+ <p class="mute">${on?(Sync.email?`Đăng nhập: ${esc(Sync.email)}. `:'')+'Ghi ở máy nào, các máy khác cũng tự cập nhật.':'Đăng nhập cùng sổ trên máy tính và điện thoại để hai nơi luôn giống nhau.'}</p>
+ <div class="duo">${on?(s==='out'?'<button class="btn main" data-do="login">Đăng nhập lại</button>':s==='error'?'<button class="btn main" data-do="retry">Thử lại</button>':'')+'<button class="btn" data-do="logout">Tắt trên máy này</button>':s==='busy'?'':'<button class="btn main" data-do="login" style="grid-column:1/-1">Đăng nhập Google</button>'}</div>`;
+}
+const syncTip=()=>Sync.linked()&&/out|error/.test(Sync.state)?`<div class="tip full" id="syncTip"><span>${Sync.state==='out'?'Đồng bộ đang dừng, cần đăng nhập lại.':'Đồng bộ đang gặp lỗi. Sổ vẫn được lưu trên máy này.'}</span><button class="btn" data-do="${Sync.state==='out'?'login':'retry'}">${Sync.state==='out'?'Đăng nhập':'Thử lại'}</button></div>`:'<div id="syncTip" hidden></div>';
 function home(){
  const last=get(BK),count=IDS.reduce((t,b)=>t+C[b].list.length,0),old=count>=5&&(!last||last<shift(today(),-7));
- const tip=old?`<div class="tip full"><span>${last?'Đã hơn một tuần bạn chưa sao lưu sổ.':'Bạn chưa sao lưu sổ lần nào.'}</span><button class="btn" data-do="backup">Sao lưu</button></div>`:'';
+ const tip=old?`<div class="tip full"><span>${last?'Đã hơn một tuần bạn chưa sao lưu sổ.':'Bạn chưa sao lưu sổ lần nào.'}</span><button class="btn" data-do="backup">Sao lưu</button></div>`+syncTip():syncTip();
  const move=`<button class="btn full phone" data-do="move">${ic('swap')}Chuyển tiền nội bộ</button>`;
  if(acc==='duo')return`<div class="view wide">${head('Tổng quan')}${recap()}${tip}<div class="funds full" id="funds">${FUNDS.map(b=>{const sc=scope([b]),B=M(sc.bal);return`<div class="fund"><section class="vault">${wave}<div class="head"><span>${bName(b)}</span><button data-goal="${b}" aria-label="Sửa mục tiêu ${esc(BOOK[b].name)}">${ic('pen')}</button></div><span class="lab">Số dư hiện tại</span><strong ${fit(B,8)}>${B}</strong>${goalBox(b)}${inOut(sc)}</section>${monthCmp(sc)}${recent(sc,3)}</div>`}).join('')}</div>${move}${quickDuo()}</div>`;
  const sc=scope([acc]),B=M(sc.bal);
@@ -253,8 +262,9 @@ function drawLine(){
 }
 const settings=()=>{const last=get(BK),t=get(THEME)||'';return`<div class="view wide">${head('Cài đặt')}
  <section class="panel set"><h2>Số dư đầu kỳ</h2><p class="mute">Số tiền có sẵn trước giao dịch đầu tiên của ${esc(ACC[acc].name)}.</p>${hide?'<button class="btn" data-do="hide">Hiện số tiền để sửa</button>':ACC[acc].books.map(b=>`<form data-open="${b}"><label class="field" for="open-${b}">${isFund(b)?bName(b):'Số tiền'} (₫)<input id="open-${b}" class="money" inputmode="numeric" autocomplete="off" placeholder="0" value="${db.books[b].opening?num(db.books[b].opening):''}"></label><button class="btn main">Lưu</button></form>`).join('')}</section>
+ <section class="panel set"><h2>Đồng bộ máy tính và điện thoại</h2><div class="set" id="syncBox">${syncBox()}</div></section>
  <section class="panel set"><h2>Tên ứng dụng</h2><p class="mute">Hiện ở góc trên bên trái, dùng chung cho cả 3 tài khoản.</p><form data-name="1"><label class="field" for="appNameIn">Tên<input id="appNameIn" maxlength="40" autocomplete="off" value="${esc(db.name)}"></label><button class="btn main">Lưu</button></form></section>
- <section class="panel set"><h2>Sao lưu cả 3 tài khoản</h2><p class="mute">Sổ chỉ nằm trên máy này. Hãy sao lưu thường xuyên và cất file ở nơi khác. ${last?`Lần gần nhất: ${dmy(last)}.`:'Bạn chưa sao lưu lần nào.'}</p><div class="duo"><button class="btn main" data-do="backup">Sao lưu</button><button class="btn" data-do="restore">Khôi phục</button></div></section>
+ <section class="panel set"><h2>Sao lưu cả 3 tài khoản</h2><p class="mute">${Sync.linked()?'Đồng bộ không thay cho sao lưu: xóa nhầm ở một máy thì các máy khác cũng mất.':'Sổ chỉ nằm trên máy này.'} Hãy sao lưu thường xuyên và cất file ở nơi khác. ${last?`Lần gần nhất: ${dmy(last)}.`:'Bạn chưa sao lưu lần nào.'}</p><div class="duo"><button class="btn main" data-do="backup">Sao lưu</button><button class="btn" data-do="restore">Khôi phục</button></div></section>
  <section class="panel set"><h2>Giao diện</h2><div class="seg" role="group" aria-label="Giao diện">${[['','Theo máy'],['light','Sáng'],['dark','Tối']].map(([v,n])=>`<button data-theme-set="${v}" aria-pressed="${t===v}">${n}</button>`).join('')}</div></section>
  <section class="panel set"><h2>Xuất toàn bộ ${esc(ACC[acc].name)}</h2><p class="mute">Muốn xuất theo tháng hoặc theo người, hãy lọc trong Lịch sử rồi xuất ở đó.</p><div class="duo"><button class="btn" data-do="xlsxAll">Excel</button><button class="btn" data-do="csvAll">CSV</button></div></section></div>`};
 const DRAW={'tong-quan':home,'lich-su':history,'bao-cao':report,'cai-dat':settings};
@@ -281,7 +291,8 @@ const DO={add:()=>openSheet(),move:()=>openSheet(null,'chuyen'),hide:()=>{hide=!
  clear:()=>{Object.assign(f,{type:'',month:'',q:'',jar:'',n:60});draw()},more:()=>{f.n+=60;$('res').innerHTML=results()},
  xlsx:()=>save('xlsx'),csv:()=>save('csv'),xlsxAll:()=>save('xlsx',1),csvAll:()=>save('csv',1),
  backup:async()=>{if(await saveFile(new Blob([JSON.stringify({app:'so-quy',...db})],{type:'application/json'}),`sao-luu-so-quy-${today()}.json`)){put(BK,today());draw();toast('Đã tạo file sao lưu.')}},
- restore:()=>$('file').click()};
+ restore:()=>$('file').click(),login:()=>Sync.login(),retry:()=>Sync.retry(),
+ logout:()=>ask('Tắt đồng bộ trên máy này?',(Sync.waiting?`Còn ${num(Sync.waiting)} thay đổi chưa gửi lên mạng, các máy khác sẽ không nhận được. `:'')+'Sổ trên máy này được giữ lại, nhưng sẽ không còn cập nhật cùng các máy khác.','Tắt đồng bộ',1,()=>Sync.logout().then(()=>draw()))};
 $('app').addEventListener('click',e=>{
  const o=e.target.closest('a[data-only]');if(o){only=o.dataset.only;return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -317,7 +328,7 @@ $('file').onchange=async e=>{
    // bản cũ chỉ có một sổ: thay sổ VCB, bỏ các dòng chuyển tiền đang nối với nó ở sổ khác
    for(const b of IDS)if(b!=='vcb')for(const[i,x]of Object.entries(next.books[b].tx))if(x.peer==='vcb')delete next.books[b].tx[i];
    next.books.vcb=one;msg=`Đây là bản sao lưu cũ, có ${n(one)} giao dịch. Chỉ sổ ${BOOK.vcb.name} bị thay thế, cùng các khoản chuyển tiền đang nối với sổ này.`}
-  ask('Thay sổ đang có bằng bản sao lưu?',msg,'Khôi phục',0,()=>{const u=undo('Đã khôi phục sổ.');if(commit(next))u()});
+  ask('Thay sổ đang có bằng bản sao lưu?',msg+(Sync.linked()?' Việc này áp dụng cho mọi máy đang đồng bộ.':''),'Khôi phục',0,()=>{const u=undo('Đã khôi phục sổ.');if(commit(next))u()});
  }catch{toast('File này không phải bản sao lưu của sổ quỹ, hoặc đã bị hỏng.')}
  finally{e.target.value=''}
 };
@@ -414,8 +425,29 @@ if(vv){const k=()=>document.documentElement.style.setProperty('--kb',Math.max(0,
 
 /* ---------- Khởi động ---------- */
 load();frame();route();
+/* ---------- Nhận sổ từ máy khác ---------- */
+let later=false;
+const typing=()=>{const a=document.activeElement;return a&&$('app').contains(a)&&/INPUT|SELECT/.test(a.tagName)||[...$('app').querySelectorAll('form input')].some(i=>i.value!==i.defaultValue)};
+function softDraw(){
+ if(typing()){later=true;if(view==='lich-su')$('res').innerHTML=results();return}
+ later=false;const open=$('app').querySelector('details[open] [data-edit]')?.dataset.edit;draw();
+ if(open)for(const b of $('app').querySelectorAll('details [data-edit]'))if(b.dataset.edit===open){b.closest('details').open=true;break}
+}
+$('app').addEventListener('focusout',()=>{if(later)setTimeout(()=>{if(later)softDraw()},500)});
+let pickLink=null;
+$('link').addEventListener('close',()=>{pickLink?.(null);pickLink=null});
+$('link').addEventListener('click',e=>{const v=e.target.closest('[data-pick]')?.dataset.pick;if(v&&pickLink){const p=pickLink;pickLink=null;$('link').close();p(v)}});
+const count=d=>num(IDS.reduce((t,b)=>t+Object.keys(d.books[b].tx).length,0))+' giao dịch';
+Sync.init({normal,toast,db:()=>db,
+ replace(n){if(!Object.keys(Sync.changes(db,n)).length)return;put(KEY,JSON.stringify(n));db=n;compute();softDraw();if($('sheet').open)sheetState()},
+ status(){const e=$('syncBox');if(e)e.innerHTML=syncBox();const t=$('syncTip');if(t)t.outerHTML=syncTip()},
+ choose:(k,local,cloud)=>new Promise(ok=>{
+  pickLink=ok;$('linkT').textContent=k==='first'?'Đưa sổ trên máy này lên mạng?':'Máy này và sổ chung đang khác nhau';
+  $('linkP').textContent=k==='first'?`Sổ trên máy này có ${count(local)}. Đây sẽ là sổ chung cho mọi máy đăng nhập sau.`:`Sổ chung trên mạng có ${count(cloud)}. Sổ trên máy này có ${count(local)}. Chỉ giữ được một trong hai. Nếu chưa chắc, bấm Để sau rồi Sao lưu trước.`;
+  $('linkB').innerHTML=k==='first'?'<button type="button" class="btn main" data-pick="local">Đưa lên làm sổ chung</button>':'<button type="button" class="btn main" data-pick="cloud">Dùng sổ chung trên mạng</button><button type="button" class="btn bad" data-pick="local">Lấy sổ máy này thay sổ chung</button>';
+  $('link').showModal()})});
 addEventListener('hashchange',route);
-addEventListener('storage',e=>{if(e.key===KEY||e.key===null){load();draw()}});
+addEventListener('storage',e=>{if(e.key===KEY||e.key===null){load();softDraw()}});
 let seen=today();addEventListener('visibilitychange',()=>{if(!document.hidden&&seen!==today()){seen=today();draw()}});
 let rw=innerWidth;addEventListener('resize',()=>{if(rw!==innerWidth){rw=innerWidth;drawLine()}});
 navigator.storage?.persist?.().catch(()=>{});
