@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<title>Sổ quỹ thu chi</title>
+<meta name="claude:search" content="Sổ quỹ thu chi tiếng Việt, đơn vị VNĐ: nhập số dư đầu kỳ, ghi tiền vào và tiền ra, tự tính số dư lũy kế sau từng giao dịch. Có lịch sử sửa/xóa, lọc theo tháng, người nộp, mục đích chi và xuất Excel/CSV. Nền trắng với mảng vàng lớn cho số dư. Cash book, income and expense tracker, ledger.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f1f4f6);--mute:light-dark(#53606b,#a5b1bb);--line:light-dark(#d5dbe0,#333d46);--field:light-dark(#fff,#1a2027);--zone:light-dark(#f3f5f6,#171d23);--in:light-dark(#08703f,#5fd39a);--out:light-dark(#b8231f,#ff8f86);--sun:#ffd84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.band{padding:24px max(16px,calc((100vw - 1240px)/2),min(4vw,48px))}
+h1,h2,p{margin:0}h1{font-size:24px;font-weight:800;line-height:1.15}h2{font-size:22px;font-weight:800;line-height:1.2}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute)}
+input,select{display:block;width:100%;height:46px;margin-top:4px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);font:600 16px Manrope,system-ui,sans-serif}
+input[inputmode]{text-align:right}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);font:700 15px Manrope,system-ui,sans-serif;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button.del{color:var(--out)}
+:focus-visible{outline:3px solid light-dark(#2b6cff,#8db4ff);outline-offset:2px}
+.in{color:var(--in)}.out{color:var(--out)}
+header{display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:end}
+#fOpen{display:flex;gap:8px;align-items:end}#fOpen label{width:210px}
+#note{padding-block:10px;background:var(--ink);color:var(--bg);font-weight:600}
+.sum{background:var(--sun);color:#101418;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr);gap:20px 32px;align-items:end;padding-block:32px}
+.sum p{font-weight:700;font-size:15px}
+.sum b{display:block;font-weight:800;line-height:1.1;letter-spacing:-.02em;white-space:nowrap;font-size:min(26px,calc(78vw/var(--n,10)))}
+.sum .big b{font-size:min(68px,calc(74vw/var(--n,10)))}
+.sum b.neg{color:#a01310}
+.entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;background:var(--zone)}
+.entry form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-content:start;padding:20px;border-radius:10px;background:var(--bg)}
+.entry h2,.entry .who,.entry .bal,.entry button.main{grid-column:1/-1}
+.entry button.main{min-height:48px}
+.amt{position:relative}.amt input{padding-right:62px}
+.amt button{position:absolute;right:1px;bottom:1px;min-height:44px;padding:0 10px;border:0;border-left:1px solid var(--line);border-radius:0 5px 5px 0;background:transparent;color:var(--mute)}
+.who{position:relative}
+.sug{position:absolute;z-index:5;top:100%;left:0;right:0;margin:4px 0 0;padding:4px;list-style:none;border:1px solid var(--ink);border-radius:6px;background:var(--field);max-height:236px;overflow:auto;box-shadow:0 8px 24px #0003}
+.sug li{padding:10px;border-radius:4px;font-weight:600;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.sug li[aria-selected=true],.sug li:hover{background:var(--sun);color:#101418}
+.bal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px}.bal b{color:var(--ink);font-size:16px}.bal b.neg{color:var(--out)}
+.warn{flex-basis:100%;color:var(--out);font-weight:700}
+.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}.top div{display:flex;gap:8px}
+.flt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;margin-top:16px}
+.tot{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:16px;padding:12px 14px;background:var(--zone);border-radius:6px;font-weight:600}.tot b{font-weight:800;white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th{font-size:14px;color:var(--mute);text-align:left;padding:10px 12px;border-bottom:2px solid var(--ink)}
+td{padding:8px 12px;border-bottom:1px solid var(--line);font-weight:500}
+th.r,td.r{text-align:right;white-space:nowrap}td.r{font-weight:700}
+td.w{overflow-wrap:anywhere}td.a{text-align:right;white-space:nowrap}td.d{white-space:nowrap}
+td.a button{min-width:52px;padding:0 10px;margin-left:6px}
+td.neg{color:var(--out)}
+#empty{padding:44px 16px;text-align:center;color:var(--mute);border-bottom:1px solid var(--line)}#empty b{display:block;color:var(--ink);font-size:18px}
+#more{display:block;margin:16px auto 0}
+dialog{width:min(460px,calc(100vw - 32px));padding:22px;border:0;border-radius:10px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}
+dialog form{display:grid;gap:14px}#bk{background:var(--zone)}#bkInfo{margin-top:8px;max-width:70ch;color:var(--mute)}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+#toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);display:flex;gap:14px;align-items:center;padding:8px 16px;min-height:48px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 8px 24px #0004}
+#toast button{min-height:36px;background:var(--sun);color:#101418;border:0}
+@media(max-width:900px){.flt{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+.sum{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;padding-block:24px}.sum .big{grid-column:1/-1}.sum b{font-size:min(22px,calc(66vw/var(--n,10)))}.sum .big b{font-size:min(56px,calc(140vw/var(--n,10)))}
+.entry{grid-template-columns:minmax(0,1fr);gap:16px}.entry form{padding:16px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:10px}.entry input{padding-left:9px}.entry [type=date]{padding-right:6px}.amt button{padding:0 7px}.amt input{padding-right:48px}#clear{grid-column:1/-1}
+#fOpen{width:100%}#fOpen label{flex:1;width:auto}
+.top div{width:100%}.top div button{flex:1}
+thead{display:none}table{border-top:2px solid var(--ink)}
+tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+td{border:0;padding:0}td.d{grid-area:1/1}td.t{grid-area:1/2}td.m{grid-area:1/3;font-size:17px}
+td.w{grid-area:2/1/auto/4}td.s{grid-area:3/1/auto/3;text-align:left;align-self:center;font-size:14px}td.s::before{content:"Số dư sau: ";font-weight:500;color:var(--mute)}td.a{grid-area:3/3}}
+</style></head><body>
+<header class="band">
+ <h1>Sổ quỹ thu chi</h1>
+ <form id="fOpen"><label for="opening">Số dư đầu kỳ (₫)<input id="opening" inputmode="numeric" autocomplete="off" placeholder="0"></label><button id="saveOpen">Lưu</button></form>
+</header>
+<p id="note" class="band" role="status">Đang tải sổ quỹ…</p>
+<section class="band sum" aria-label="Tổng quan">
+ <div class="big"><p>Số dư hiện tại</p><b id="kBal">—</b></div>
+ <div><p>Tổng thu</p><b id="kIn">—</b></div>
+ <div><p>Tổng chi</p><b id="kOut">—</b></div>
+</section>
+<section class="band entry" id="entry"></section>
+<section class="band">
+ <div class="top"><h2>Lịch sử giao dịch</h2><div><button id="xlsx">Xuất Excel</button><button id="csv">Xuất CSV</button></div></div>
+ <div class="flt">
+  <label for="qMonth">Tháng<select id="qMonth"><option value="">Tất cả</option></select></label>
+  <label for="qType">Loại<select id="qType"><option value="">Thu và chi</option><option value="thu">Thu</option><option value="chi">Chi</option></select></label>
+  <label for="qWho">Tên người nộp<input id="qWho" autocomplete="off" placeholder="Tìm tên"></label>
+  <label for="qWhat">Mục đích chi<input id="qWhat" autocomplete="off" placeholder="Tìm mục đích"></label>
+  <button id="clear">Xóa lọc</button>
+ </div>
+ <p class="tot" id="tot" aria-live="polite"></p>
+ <table><thead><tr><th>Ngày</th><th>Loại</th><th class="r">Số tiền</th><th>Của ai / Mục đích</th><th class="r">Số dư sau giao dịch</th><th><span hidden>Thao tác</span></th></tr></thead><tbody id="rows"></tbody></table>
+ <p id="empty" hidden></p>
+ <button id="more" hidden>Xem thêm</button>
+</section>
+<section class="band" id="bk" hidden>
+ <div class="top"><h2>Sao lưu sổ</h2><div><button id="bkSave">Sao lưu</button><button id="bkLoad">Khôi phục</button></div></div>
+ <p id="bkInfo"></p><input type="file" id="bkFile" accept=".json,application/json" hidden aria-label="Chọn file sao lưu">
+</section>
+<dialog id="dRes" aria-labelledby="hRes"><form id="fRes"><h2 id="hRes">Thay sổ đang có bằng bản sao lưu?</h2><p id="resTxt"></p>
+ <div class="acts"><button type="button" data-close>Hủy</button><button class="main">Khôi phục</button></div></form></dialog>
+<dialog id="dEdit" aria-labelledby="hEdit"><form id="fEdit"><h2 id="hEdit">Sửa giao dịch</h2>
+ <label for="eType">Loại<select id="eType"><option value="thu">Thu</option><option value="chi">Chi</option></select></label>
+ <label for="eDate">Ngày<input id="eDate" type="date" required></label>
+ <label for="eAmt">Số tiền (₫)<input id="eAmt" inputmode="numeric" autocomplete="off" required></label>
+ <label for="eWho"><span id="eLab">Của ai</span><input id="eWho" maxlength="200" autocomplete="off" required></label>
+ <div class="acts"><button type="button" data-close>Hủy</button><button class="main">Lưu thay đổi</button></div></form></dialog>
+<dialog id="dDel" aria-labelledby="hDel"><form id="fDel"><h2 id="hDel">Xóa giao dịch này?</h2><p id="delTxt"></p>
+ <div class="acts"><button type="button" data-close>Giữ lại</button><button class="del">Xóa</button></div></form></dialog>
+<div id="toast" role="status" popover="manual" hidden></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=n=>(n<0?'−':'')+String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g,'.');
+const vnd=n=>num(n)+' ₫';
+const parse=s=>{const d=s.replace(/\D/g,'').slice(0,13);return d?(/^\s*[-−]/.test(s)?-1:1)*Number(d):null};
+const dmy=d=>d.split('-').reverse().join('/');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().trim();
+const K={thu:{h:'Tiền vào (Thu)',lab:'Của ai',ph:'Tên người nộp',btn:'Ghi khoản thu',s:1},chi:{h:'Tiền ra (Chi)',lab:'Mục đích chi',ph:'Chi cho việc gì',btn:'Ghi khoản chi',s:-1}};
+
+/* ---------- Trạng thái ---------- */
+let opening=null,list=null;      // null = chưa tải xong
+let book=[],bal=0,shown=100,current=null;
+const PAGE=100;
+
+/* ---------- Lưu trữ: db của artifact, hoặc localStorage khi mở file trực tiếp ---------- */
+let store=null;
+const note=t=>{$('note').textContent=t;$('note').hidden=!t};
+const valid=x=>x&&K[x.type]&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&Number.isSafeInteger(x.amount);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function localStore(){
+ const KEY='so-quy-v1';let s={opening:0,tx:{}};
+ const read=()=>{try{s=JSON.parse(localStorage.getItem(KEY))||s}catch{}};read();
+ addEventListener('storage',e=>{if(e.key===KEY){read();push()}}); // sổ mở ở tab khác vừa đổi
+ navigator.storage?.persist?.().catch(()=>{});
+ const push=()=>{opening=s.opening;list=Object.entries(s.tx).map(([id,x])=>({id,...x}));render()};
+ const save=f=>{const old=JSON.stringify(s);f();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){s=JSON.parse(old);throw e}push()};
+ note('');push();
+ return{put:async(id,x)=>save(()=>{s.tx[id]=x}),del:async id=>save(()=>{delete s.tx[id]}),open:async v=>save(()=>{s.opening=v}),all:()=>JSON.parse(JSON.stringify(s)),replace:async n=>save(()=>{s=n})};
+}
+async function boot(){
+ if(!window.claude?.use){store=localStore();backup();return}
+ const db=await window.claude.use('db');
+ if(!db){note('Không mở được nơi lưu dữ liệu. Hãy đăng nhập Claude rồi mở lại trang.');return}
+ const tx=db.collection('giaodich'),cfg=db.doc('caidat/quy');
+ store={put:(id,x)=>tx.doc(id).set(x),del:id=>tx.doc(id).delete(),open:v=>cfg.set({opening:v})};
+ const fresh=[false,false];let dead=false;
+ const timer=setTimeout(()=>{if(!dead)note('Chưa kết nối được dữ liệu. Số liệu có thể chưa đầy đủ, trang vẫn đang thử lại.')},10000);
+ const got=(i,snap)=>{if(!snap.metadata.fromCache)fresh[i]=true;if(fresh[0]&&fresh[1]&&!dead){clearTimeout(timer);note('')}render()};
+ const fail=()=>{dead=true;clearTimeout(timer);note('Mất kết nối dữ liệu. Hãy mở lại trang để tiếp tục.')};
+ tx.onSnapshot(s=>{if(s.empty&&s.metadata.fromCache&&!list)return;list=s.docs.map(d=>({id:d.id,...d.data()})).filter(valid);got(0,s)},fail);
+ cfg.onSnapshot(s=>{if(!s.exists&&s.metadata.fromCache&&opening===null)return;const v=s.data()?.opening;opening=Number.isSafeInteger(v)?v:0;got(1,s)},fail);
+}
+async function write(btn,job){
+ if(!store){toast('Sổ quỹ chưa tải xong, chưa lưu được.');return false}
+ btn.disabled=true;
+ try{await job();return true}
+ catch(e){toast(e?.code==='quota_exceeded'?'Sổ đã đầy, không lưu thêm được.':e?.code==='invalid_argument'?'Bạn chỉ có quyền xem sổ này, chưa lưu được.':'Chưa lưu được. Kiểm tra kết nối rồi thử lại.');return false}
+ finally{btn.disabled=false}
+}
+
+/* ---------- Tính toán: luôn tính lại toàn bộ theo ngày, rồi theo thứ tự nhập ---------- */
+function compute(){
+ let b=opening;
+ book=[...list].sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:(x.at||0)-(y.at||0)||(x.id<y.id?-1:1)).map(x=>({...x,who:String(x.who??''),after:b+=K[x.type].s*x.amount}));
+ bal=b;
+}
+const sums=a=>a.reduce((s,x)=>(s[x.type]+=x.amount,s),{thu:0,chi:0});
+function filtered(){
+ const m=$('qMonth').value,t=$('qType').value,w=fold($('qWho').value),p=fold($('qWhat').value);
+ // Có cả tên và mục đích: lấy khoản thu khớp tên cùng khoản chi khớp mục đích.
+ return book.filter(x=>(!m||x.date.startsWith(m))&&(!t||x.type===t)&&(!(w||p)||(x.type==='thu'?w&&fold(x.who).includes(w):p&&fold(x.who).includes(p))));
+}
+const isFiltered=()=>!!($('qMonth').value||$('qType').value||$('qWho').value.trim()||$('qWhat').value.trim());
+
+/* ---------- Hiển thị ---------- */
+function figure(id,n){const e=$(id),s=vnd(n);e.textContent=s;e.style.setProperty('--n',Math.max(8,s.length*.62));e.classList.toggle('neg',n<0)}
+function render(){
+ if(opening===null||list===null)return;
+ compute();
+ const s=sums(book);figure('kBal',bal);figure('kIn',s.thu);figure('kOut',s.chi);
+ const o=$('opening');if(!o.dataset.dirty)o.value=opening?num(opening):'';
+ const sel=$('qMonth'),keep=sel.value,ms=[...new Set(book.map(x=>x.date.slice(0,7)))];
+ if(keep&&!ms.includes(keep))ms.push(keep);
+ const html='<option value="">Tất cả</option>'+ms.sort().reverse().map(m=>`<option value="${m}">Tháng ${m.slice(5)}/${m.slice(0,4)}</option>`).join('');
+ if(sel.dataset.h!==html){sel.innerHTML=sel.dataset.h=html;sel.value=keep}
+ preview('thu');preview('chi');table();
+}
+function table(){
+ if(opening===null||list===null)return;
+ const f=filtered(),s=sums(f),on=isFiltered();
+ $('tot').innerHTML=`<span>${on?'Kết quả lọc':'Tất cả'}: <b>${num(f.length)} giao dịch</b></span><span>Tổng thu: <b class="in">${vnd(s.thu)}</b></span><span>Tổng chi: <b class="out">${vnd(s.chi)}</b></span><span>Chênh lệch: <b>${vnd(s.thu-s.chi)}</b></span>`;
+ $('rows').innerHTML=[...f].reverse().slice(0,shown).map(x=>`<tr><td class="d">${dmy(x.date)}</td><td class="t ${x.type==='thu'?'in':'out'}"><b>${x.type==='thu'?'Thu':'Chi'}</b></td><td class="r m ${x.type==='thu'?'in':'out'}">${x.type==='thu'?'+':'−'}${vnd(x.amount)}</td><td class="w">${esc(x.who)}</td><td class="r s${x.after<0?' neg':''}">${vnd(x.after)}</td><td class="a"><button data-edit="${esc(x.id)}">Sửa</button><button class="del" data-del="${esc(x.id)}">Xóa</button></td></tr>`).join('');
+ $('empty').hidden=f.length>0;
+ $('empty').innerHTML=on?'<b>Không có giao dịch nào khớp bộ lọc</b>Thử đổi tháng hoặc bấm Xóa lọc.':'<b>Sổ chưa có giao dịch</b>Nhập số dư đầu kỳ ở đầu trang, rồi ghi khoản thu hoặc chi đầu tiên.';
+ $('more').hidden=f.length<=shown;
+ $('xlsx').disabled=$('csv').disabled=!f.length;
+}
+function preview(k){
+ if(opening===null||list===null)return;
+ const a=parse($(k+'-tien').value)||0,after=bal+K[k].s*a;
+ $(k+'-du').innerHTML=`<span>Số dư hiện tại<br><b class="${bal<0?'neg':''}">${vnd(bal)}</b></span>`+(a?`<span>Sau khi ghi<br><b class="${after<0?'neg':''}">${vnd(after)}</b></span>`:'')+(k==='chi'&&a&&after<0?'<span class="warn">Khoản chi này vượt quá số dư hiện có.</span>':'');
+}
+let tt;
+function toast(msg,act,fn){
+ const t=$('toast');clearTimeout(tt);t.textContent=msg;t.hidden=false;
+ t.hidePopover?.();t.showPopover?.(); // nổi trên cả hộp thoại đang mở
+
+ if(act){const b=document.createElement('button');b.textContent=act;b.onclick=()=>{t.hidden=true;fn(b)};t.append(b)}
+ tt=setTimeout(()=>t.hidden=true,act?9000:4000);
+}
+
+/* ---------- Ô nhập tiền: tự chèn dấu chấm hàng nghìn, giữ vị trí con trỏ ---------- */
+function money(el,neg){
+ el.addEventListener('input',()=>{
+  const right=el.value.slice(el.selectionStart).replace(/\D/g,'').length,minus=neg&&/^\s*[-−]/.test(el.value);
+  const n=parse(el.value);el.value=n===null?(minus?'−':''):(minus?'−':'')+num(Math.abs(n));
+  let p=el.value.length,c=0;while(p>0&&c<right)if(/\d/.test(el.value[--p]))c++;
+  if(document.activeElement===el)el.setSelectionRange(p,p);
+ });
+}
+const need=(el,msg)=>{toast(msg);el.focus();return false};
+
+/* ---------- Hai form Thu / Chi ---------- */
+$('entry').innerHTML=Object.entries(K).map(([k,v])=>`<form id="f-${k}" novalidate><h2 class="${k==='thu'?'in':'out'}">${v.h}</h2>
+<label for="${k}-ngay">Ngày<input type="date" id="${k}-ngay"></label>
+<div class="amt"><label for="${k}-tien">Số tiền (₫)<input id="${k}-tien" inputmode="numeric" autocomplete="off" placeholder="0"></label><button type="button" data-k="${k}" aria-label="Thêm ba số 0">000</button></div>
+<div class="who"><label for="${k}-ai">${v.lab}<input id="${k}-ai" maxlength="200" autocomplete="off" placeholder="${v.ph}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${k}-goiy"></label><ul class="sug" id="${k}-goiy" role="listbox" hidden></ul></div>
+<div class="bal" id="${k}-du"><span>Số dư hiện tại<br><b>—</b></span></div>
+<button class="main">${v.btn}</button></form>`).join('');
+
+for(const k of ['thu','chi']){
+ const day=$(k+'-ngay'),amt=$(k+'-tien'),who=$(k+'-ai'),ul=$(k+'-goiy');
+ day.value=today();
+ day.addEventListener('input',()=>{day.dataset.t=day.value?1:''});
+ money(amt);amt.addEventListener('input',()=>preview(k));
+ /* gợi ý tên cũ: gõ không dấu cũng tìm được, tên dùng nhiều đứng trước */
+ let hit=-1,opts=[];
+ const close=()=>{ul.hidden=true;hit=-1;who.setAttribute('aria-expanded','false');who.removeAttribute('aria-activedescendant')};
+ const mark=()=>{[...ul.children].forEach((li,i)=>{li.setAttribute('aria-selected',i===hit);if(i===hit)li.scrollIntoView({block:'nearest'})});if(hit>=0)who.setAttribute('aria-activedescendant',k+'-o'+hit)};
+ const pick=i=>{who.value=opts[i];close();who.focus()};
+ const open=()=>{
+  if(document.activeElement!==who)return;
+  const q=fold(who.value),c=new Map();
+  for(const x of book)if(x.type===k){const f=fold(x.who),o=c.get(f);c.set(f,{name:x.who,n:(o?.n||0)+1})}
+  opts=[...c].filter(([f])=>f.includes(q)).sort((a,b)=>b[0].startsWith(q)-a[0].startsWith(q)||b[1].n-a[1].n).slice(0,8).map(x=>x[1].name);
+  if(!opts.length||(opts.length===1&&opts[0]===who.value))return close();
+  hit=-1;ul.innerHTML=opts.map((n,i)=>`<li role="option" id="${k}-o${i}" data-i="${i}" aria-selected="false">${esc(n)}</li>`).join('');
+  ul.hidden=false;who.setAttribute('aria-expanded','true');
+ };
+ who.addEventListener('input',open);who.addEventListener('focus',open);who.addEventListener('blur',close);
+ ul.addEventListener('pointerdown',e=>e.preventDefault());
+ ul.addEventListener('mousedown',e=>e.preventDefault());
+ ul.addEventListener('click',e=>{const li=e.target.closest('li');if(li)pick(+li.dataset.i)});
+ who.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(ul.hidden)open();if(ul.hidden)return;e.preventDefault();const n=opts.length;hit=e.key==='ArrowDown'?(hit+1)%n:(hit<=0?n:hit)-1;mark()}
+  else if(e.key==='Enter'&&hit>=0&&!ul.hidden){e.preventDefault();pick(hit)}
+  else if(e.key==='Escape')close();
+ });
+ $('f-'+k).addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!day.dataset.t)day.value=today();
+  const amount=parse(amt.value),name=who.value.trim();
+  if(!day.value)return need(day,'Chọn ngày giao dịch.');
+  if(!amount)return need(amt,'Nhập số tiền lớn hơn 0.');
+  if(!name)return need(who,k==='thu'?'Nhập tên người nộp.':'Nhập mục đích chi.');
+  const x={type:k,date:day.value,amount,who:name,at:Date.now()};
+  if(await write(e.submitter||e.target.querySelector('.main'),()=>store.put(newId(),x))){
+   amt.value='';who.value='';close();preview(k);amt.focus();
+   toast(`Đã ghi ${k} ${vnd(amount)}.`);
+  }
+ });
+}
+$('entry').addEventListener('click',e=>{const k=e.target.dataset.k;if(!k)return;const a=$(k+'-tien'),n=parse(a.value);if(n&&n<1e10){a.value=num(n*1000);a.dispatchEvent(new Event('input',{bubbles:true}))}a.focus()});
+/* sang ngày mới thì ô ngày chưa sửa tự đổi theo */
+addEventListener('visibilitychange',()=>{for(const k in K)if(!$(k+'-ngay').dataset.t)$(k+'-ngay').value=today()});
+
+/* ---------- Số dư đầu kỳ ---------- */
+money($('opening'),true);
+$('opening').addEventListener('input',e=>{e.target.dataset.dirty=1});
+$('fOpen').addEventListener('submit',async e=>{
+ e.preventDefault();const o=$('opening'),v=parse(o.value)||0;
+ if(await write($('saveOpen'),()=>store.open(v))){delete o.dataset.dirty;render();toast('Đã lưu số dư đầu kỳ '+vnd(v)+'.')}
+});
+
+/* ---------- Sửa / Xóa ---------- */
+money($('eAmt'));
+const eLab=()=>{$('eLab').textContent=K[$('eType').value].lab};
+$('eType').addEventListener('change',eLab);
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
+const strip=({type,date,amount,who,at})=>({type,date,amount,who,at:at||0});
+$('rows').addEventListener('click',e=>{
+ const id=e.target.dataset.edit||e.target.dataset.del;if(!id)return;
+ current=book.find(x=>x.id===id);if(!current)return;
+ if(e.target.dataset.edit){$('eType').value=current.type;$('eDate').value=current.date;$('eAmt').value=num(current.amount);$('eWho').value=current.who;eLab();$('dEdit').showModal()}
+ else{$('delTxt').textContent=`${current.type==='thu'?'Thu':'Chi'} ${vnd(current.amount)}, ngày ${dmy(current.date)}, ${current.who}. Số dư các dòng sau sẽ được tính lại.`;$('dDel').showModal()}
+});
+$('fEdit').addEventListener('submit',async e=>{
+ e.preventDefault();const amount=parse($('eAmt').value),name=$('eWho').value.trim(),c=current;
+ if(!amount)return need($('eAmt'),'Nhập số tiền lớn hơn 0.');
+ if(!name)return need($('eWho'),'Ô này chưa có nội dung.');
+ const x={...strip(c),type:$('eType').value,date:$('eDate').value,amount,who:name};
+ const ok=await write(e.target.querySelector('.main'),()=>store.put(c.id,x));$('dEdit').close();
+ if(ok)toast('Đã sửa, số dư đã tính lại.','Hoàn tác',b=>write(b,()=>store.put(c.id,strip(c))));
+});
+$('fDel').addEventListener('submit',async e=>{
+ e.preventDefault();const c=current,ok=await write(e.target.querySelector('.del'),()=>store.del(c.id));$('dDel').close();
+ if(ok)toast('Đã xóa, số dư đã tính lại.','Hoàn tác',b=>write(b,()=>store.put(c.id,strip(c))));
+});
+
+/* ---------- Bộ lọc ---------- */
+for(const id of ['qMonth','qType','qWho','qWhat'])$(id).addEventListener('input',()=>{shown=PAGE;table()});
+$('clear').onclick=()=>{for(const id of ['qMonth','qType','qWho','qWhat'])$(id).value='';shown=PAGE;table()};
+$('more').onclick=()=>{shown+=PAGE;table()};
+
+/* ---------- Xuất file: đúng các dòng đang lọc, xếp từ cũ đến mới ---------- */
+function sheet(){
+ const f=filtered(),s=sums(f),on=isFiltered();
+ return{head:['Ngày','Loại','Số tiền (VNĐ)','Của ai / Mục đích','Số dư sau giao dịch (VNĐ)'],
+  rows:[...(on?[]:[['','Số dư đầu kỳ','','',opening]]),...f.map(x=>[{d:x.date},x.type==='thu'?'Thu':'Chi',x.amount,x.who,x.after])],
+  foot:[['','Tổng thu',s.thu,'',''],['','Tổng chi',s.chi,'',''],on?['','Chênh lệch',s.thu-s.chi,'','']:['','Số dư hiện tại','','',bal]]};
+}
+function toCsv({head,rows,foot}){
+ const cell=v=>{if(v?.d)return dmy(v.d);if(typeof v==='number')return String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ return '\ufeff'+[head,...rows,...foot].map(r=>r.map(cell).join(',')).join('\r\n');
+}
+function toXlsx({head,rows,foot}){
+ const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',M='http://schemas.openxmlformats.org/',S=M+'spreadsheetml/2006/main',R=M+'officeDocument/2006/relationships',P=M+'package/2006/';
+ const clean=s=>esc(s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,''));
+ // kiểu ô: 0 thường, 1 tiêu đề, 2 ngày, 3 tiền, 4 chữ đậm, 5 tiền đậm
+ const row=(r,i,b)=>`<row r="${i}">`+r.map((v,c)=>{const ref=`r="${'ABCDE'[c]}${i}"`;
+  if(v==='')return'';
+  if(v.d){const[y,m,d]=v.d.split('-').map(Number);return`<c ${ref} s="2"><v>${Date.UTC(y,m-1,d)/864e5+25569}</v></c>`}
+  if(typeof v==='number')return`<c ${ref} s="${b?5:3}"><v>${v}</v></c>`;
+  return`<c ${ref} t="inlineStr" s="${b===2?1:b?4:0}"><is><t xml:space="preserve">${clean(v)}</t></is></c>`}).join('')+'</row>';
+ let i=1;const body=row(head,i++,2)+rows.map(r=>row(r,i++,0)).join('')+(i++,foot.map(r=>row(r,i++,1)).join(''));
+ const files={
+ '[Content_Types].xml':`<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+ '_rels/.rels':`<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+ 'xl/workbook.xml':`<workbook xmlns="${S}" xmlns:r="${R}"><sheets><sheet name="Sổ quỹ" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+ 'xl/_rels/workbook.xml.rels':`<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+ 'xl/styles.xml':`<styleSheet xmlns="${S}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD84A"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">${[[0,0,0],[0,1,2],[164,0,0],[3,0,0],[0,1,0],[3,1,0]].map(([n,f,l])=>`<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')}</cellXfs></styleSheet>`,
+ 'xl/worksheets/sheet1.xml':`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,16,18,36,26].map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`};
+ return zip(Object.entries(files).map(([n,t])=>[n,X+t]));
+}
+/* đóng gói .zip không nén, đủ cho định dạng .xlsx */
+function zip(files){
+ const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+ const enc=new TextEncoder(),parts=[],dir=[];let off=0,dl=0;
+ const le=a=>{const b=new Uint8Array(a.reduce((s,x)=>s+x[1],0)),v=new DataView(b.buffer);let p=0;for(const[n,w]of a){w===2?v.setUint16(p,n,true):v.setUint32(p,n,true);p+=w}return b};
+ for(const[name,text]of files){
+  const n=enc.encode(name),d=enc.encode(text);let c=~0;for(const x of d)c=T[(c^x)&255]^(c>>>8);c=~c>>>0;
+  const h=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
+  parts.push(le([[0x04034b50,4],...h]),n,d);
+  dir.push(le([[0x02014b50,4],[20,2],...h,[0,2],[0,2],[0,2],[0,4],[off,4]]),n);
+  off+=30+n.length+d.length;dl+=46+n.length;
+ }
+ return new Blob([...parts,...dir,le([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[dl,4],[off,4],[0,2]])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const dlReady=window.claude?.use?window.claude.use('downloads'):null;
+/* chạy ngoài Claude: iPhone mở từ màn hình chính thì dùng bảng Chia sẻ, còn lại tải thẳng */
+async function saveFile(data,filename){
+ const f=new File([data],filename,{type:data.type});
+ if(navigator.standalone&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e.name==='AbortError')return false}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return true;
+}
+/* ---------- Sao lưu / Khôi phục (chỉ khi sổ nằm trong trình duyệt) ---------- */
+function backup(){
+ const KEY='so-quy-saoluu';let next=null;
+ const info=()=>{let d;try{d=localStorage.getItem(KEY)}catch{}$('bkInfo').textContent='Sổ chỉ nằm trong trình duyệt của máy này. Hãy sao lưu thường xuyên và cất file ở nơi khác. '+(d?'Lần sao lưu gần nhất: '+dmy(d)+'.':'Bạn chưa sao lưu lần nào.')};
+ $('bk').hidden=false;info();
+ $('bkSave').onclick=async()=>{
+  const data=new Blob([JSON.stringify({app:'so-quy',v:1,...store.all()})],{type:'application/json'});
+  if(await saveFile(data,`sao-luu-so-quy-${today()}.json`)){try{localStorage.setItem(KEY,today())}catch{}info();toast('Đã tạo file sao lưu.')}
+ };
+ $('bkLoad').onclick=()=>$('bkFile').click();
+ $('bkFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+   const j=JSON.parse(await f.text()),es=Object.entries(j.tx);
+   if(j.app!=='so-quy'||!Number.isSafeInteger(j.opening)||!es.every(([,x])=>valid(x)&&x.amount>0))throw 0;
+   next={opening:j.opening,tx:Object.fromEntries(es.map(([id,x])=>[id,{...strip(x),who:String(x.who??'')}]))};
+   $('resTxt').textContent=`File có ${num(es.length)} giao dịch, số dư đầu kỳ ${vnd(j.opening)}. Sổ đang có ${num(book.length)} giao dịch sẽ bị thay thế.`;$('dRes').showModal();
+  }catch{toast('File này không phải bản sao lưu của sổ quỹ, hoặc đã bị hỏng.')}
+ };
+ $('fRes').onsubmit=async e=>{
+  e.preventDefault();const old=store.all(),ok=await write(e.target.querySelector('.main'),()=>store.replace(next));$('dRes').close();
+  if(ok){delete $('opening').dataset.dirty;render();toast('Đã khôi phục sổ.','Hoàn tác',b=>write(b,()=>store.replace(old)))}
+ };
+}
+async function exportAs(ext){
+ const s=sheet(),data=ext==='csv'?new Blob([toCsv(s)],{type:'text/csv;charset=utf-8'}):toXlsx(s),filename=`so-quy-${$('qMonth').value||today()}.${ext}`;
+ if(!dlReady)return saveFile(data,filename);
+ try{const d=await dlReady;if(!d)throw 0;await d.save({filename,data});toast('Đã xuất '+filename+'.')}
+ catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Đang có một yêu cầu tải khác, chờ chút rồi thử lại.':'Không tải được file ở đây. Hãy mở trang bằng trình duyệt trên máy tính.')}
+}
+$('xlsx').onclick=()=>exportAs('xlsx');$('csv').onclick=()=>exportAs('csv');
+boot().catch(()=>note('Không mở được nơi lưu dữ liệu. Hãy mở lại trang.'));
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
