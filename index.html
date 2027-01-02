@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sổ quỹ">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
 <script>try{const d=document.documentElement.dataset,t=localStorage.getItem('so-quy-giaodien');if(t)d.theme=t;d.acc=localStorage.getItem('so-quy-tk')||'vcb'}catch{}</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <header id="top"><b id="appName"></b><div id="acc" role="group" aria-label="Chọn tài khoản"></div></header>
 <main id="app"><noscript>Cần bật JavaScript để dùng sổ quỹ.</noscript></main>
@@ -29,6 +29,26 @@
 <dialog id="prev" aria-labelledby="prevT"><form id="fPrev" novalidate autocomplete="off"><h2 id="prevT">Số dư tiết kiệm trước đó</h2><p class="mute">Số tiền đã tiết kiệm được trước khi bắt đầu ghi ở đây. Sửa lại lúc nào cũng được, lũy kế sẽ tự tính lại.</p>
  <label class="field" for="pAmt">Số tiền (₫)<input id="pAmt" inputmode="numeric" placeholder="0"></label>
  <div class="acts"><button type="button" class="btn" data-close>Hủy</button><button class="btn main">Lưu</button></div></form></dialog>
+<dialog id="loan" aria-labelledby="loanT"><form id="fLoan" novalidate autocomplete="off"><h2 id="loanT"></h2>
+ <label class="field" for="lWho">Cho ai vay<input id="lWho" list="lNames" maxlength="80" placeholder="Tên người vay"></label><datalist id="lNames"></datalist>
+ <label class="field" for="lAmt">Số tiền cho vay (₫)<input id="lAmt" inputmode="numeric" placeholder="0"></label>
+ <fieldset class="opts"><legend>Nguồn tiền</legend>
+ <label><input type="radio" name="src" value="ngoai"><span><b>Ghi nhận khoản đã cho vay / Nguồn ngoài</b>Chỉ cộng vào Đang cho vay</span></label>
+ <label><input type="radio" name="src" value="quy"><span><b>Trích từ Quỹ tiết kiệm riêng</b>Trừ ở Tiết kiệm riêng, tổng quỹ giữ nguyên</span></label></fieldset>
+ <div class="aft" id="lAfter"></div>
+ <div class="two"><label class="field" for="lDay">Ngày cho vay<input id="lDay" type="date"></label><label class="field" for="lDue">Hẹn trả (nếu có)<input id="lDue" type="date"></label></div>
+ <label class="field" for="lNote">Ghi chú (không bắt buộc)<input id="lNote" maxlength="200"></label>
+ <div class="acts"><button type="button" class="btn" data-close>Hủy</button><button class="btn main">Lưu</button></div></form></dialog>
+<dialog id="pay" aria-labelledby="payT"><form id="fPay" novalidate autocomplete="off"><h2 id="payT"></h2>
+ <div class="two"><label class="field" for="yGoc">Tiền gốc thu hồi (₫)<input id="yGoc" inputmode="numeric" placeholder="0" aria-describedby="yLeft"></label><label class="field" for="yLai">Tiền lãi nếu có (₫)<input id="yLai" inputmode="numeric" placeholder="0"></label></div>
+ <p class="mute" id="yLeft"></p>
+ <fieldset class="opts"><legend>Nơi nhận tiền</legend>
+ <label><input type="radio" name="to" value="quy"><span><b>Cộng vào Quỹ tiết kiệm riêng</b>Cộng cả gốc và lãi</span></label>
+ <label><input type="radio" name="to" value="ngoai"><span><b>Chỉ ghi nhận đã thu hồi</b>Không cộng vào quỹ</span></label></fieldset>
+ <div class="aft" id="yAfter"></div>
+ <label class="field" for="yDay">Ngày thu hồi<input id="yDay" type="date"></label>
+ <label class="field" for="yNote">Ghi chú (không bắt buộc)<input id="yNote" maxlength="200"></label>
+ <div class="acts"><button type="button" class="btn" data-close>Hủy</button><button class="btn main">Lưu</button></div></form></dialog>
 <dialog id="goal" aria-labelledby="goalT"><form id="fGoal" novalidate autocomplete="off"><h2 id="goalT"></h2>
  <label class="field" for="gAmt">Số tiền mục tiêu (₫)<input id="gAmt" inputmode="numeric" placeholder="0"></label>
  <label class="field" for="gDay">Ngày dự kiến hoàn thành (không bắt buộc)<input id="gDay" type="date"></label>
@@ -37,6 +57,6 @@
 <dialog id="link" aria-labelledby="linkT"><form method="dialog"><h2 id="linkT"></h2><p id="linkP"></p><div class="set" id="linkB"></div><button class="link">Để sau</button></form></dialog>
 <input type="file" id="file" accept=".json,application/json" hidden aria-label="Chọn file sao lưu">
 <div id="toast" role="status" popover="manual" hidden></div>
-<script src="export.js?v=5"></script><script src="vendor/firebase-app-13.5.1.js"></script><script src="vendor/firebase-auth-13.5.1.js"></script><script src="vendor/firebase-firestore-13.5.1.js"></script>
-<script src="sync.js?v=5"></script><script src="app.js?v=5"></script>
+<script src="export.js?v=6"></script><script src="vendor/firebase-app-13.5.1.js"></script><script src="vendor/firebase-auth-13.5.1.js"></script><script src="vendor/firebase-firestore-13.5.1.js"></script>
+<script src="sync.js?v=6"></script><script src="app.js?v=6"></script>
 </body></html>

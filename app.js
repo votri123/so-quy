@@ -29,6 +29,9 @@ const ava=x=>x.b==='save'&&!x.peer?`<span class="ava${x.type==='chi'?' o':''}">$
 
 /* ---------- Dữ liệu ----------
  v2: {v:2,name,books:{<sổ>:{opening,tx:{<id>:{type,date,amount,who,at,jar?,peer?}},goal?:{amount,date}}}}
+ loans:{<id>:{who,date,due,amount,note,src,at}}   src 'quy': trích từ quỹ tiết kiệm riêng, 'ngoai': nguồn ngoài
+ pays:{<id>:{loan,date,goc,lai,note,to,at}}       to 'quy': cộng vào quỹ tiết kiệm riêng, 'ngoai': chỉ ghi nhận
+ Dòng cho vay và thu hồi trong sổ tiết kiệm được SUY RA từ loans, pays khi tính, không lưu thành giao dịch riêng.
  Chuyển nội bộ: hai dòng CÙNG id ở hai sổ, mỗi dòng ghi peer là sổ bên kia.
  Bản 1 (khóa so-quy-v1) được chép vào sổ VCB và giữ nguyên làm bản dự phòng. */
 const KEY='so-quy-v2',KEY1='so-quy-v1',BK='so-quy-saoluu',HIDE='so-quy-an',THEME='so-quy-giaodien',TK='so-quy-tk',RECAP='so-quy-recap',NAME='Sổ Quỹ Nhà Funnie';
@@ -38,7 +41,13 @@ const isDay=d=>/^\d{4}-\d\d-\d\d$/.test(d);
 const valid=x=>x&&(x.type==='thu'||x.type==='chi')&&isDay(x.date)&&Number.isSafeInteger(x.amount)&&x.amount>0;
 const strip=x=>({type:x.type,date:x.date,amount:x.amount,who:String(x.who??''),at:x.at||0,...(JARS[x.jar]?{jar:x.jar}:{}),...(BOOK[x.peer]?{peer:x.peer}:{})});
 const clean=b=>({opening:Number.isSafeInteger(b?.opening)?b.opening:0,tx:Object.fromEntries(Object.entries(b?.tx||{}).filter(([,x])=>valid(x)).map(([i,x])=>[i,strip(x)])),...(b?.goal?.amount>0&&Number.isSafeInteger(b.goal.amount)?{goal:{amount:b.goal.amount,date:isDay(b.goal.date)?b.goal.date:''}}:{})});
-const normal=j=>({v:2,name:String(j?.name||NAME).slice(0,40),books:Object.fromEntries(IDS.map(b=>[b,clean(j?.books?.[b])]))});
+const nat=n=>Number.isSafeInteger(n)&&n>=0,txt=s=>String(s??'').slice(0,200);
+const okLoan=l=>!!l&&!!txt(l.who).trim()&&isDay(l.date)&&nat(l.amount)&&l.amount>0;
+const okPay=p=>!!p&&typeof p.loan==='string'&&isDay(p.date)&&nat(p.goc)&&nat(p.lai)&&p.goc+p.lai>0;
+const loanOf=l=>({who:txt(l.who).trim(),date:l.date,due:isDay(l.due)?l.due:'',amount:l.amount,note:txt(l.note),src:l.src==='quy'?'quy':'ngoai',at:l.at||0});
+const payOf=p=>({loan:p.loan,date:p.date,goc:p.goc,lai:p.lai,note:txt(p.note),to:p.to==='quy'?'quy':'ngoai',at:p.at||0});
+const pickOk=(o,ok,f)=>Object.fromEntries(Object.entries(o||{}).filter(([,x])=>ok(x)).map(([i,x])=>[i,f(x)]));
+const normal=j=>{const loans=pickOk(j?.loans,okLoan,loanOf);return{v:2,name:String(j?.name||NAME).slice(0,40),books:Object.fromEntries(IDS.map(b=>[b,clean(j?.books?.[b])])),loans,pays:pickOk(j?.pays,p=>okPay(p)&&Object.hasOwn(loans,p.loan),payOf)}};
 let db,C={};
 function load(){
  const raw=get(KEY);let j=null;
@@ -57,13 +66,27 @@ const undo=msg=>{const old=db;return()=>{const back=Sync.changes(db,old);toast(m
 const byTime=(x,y)=>x.date<y.date?-1:x.date>y.date?1:(x.at||0)-(y.at||0)||(x.id<y.id?-1:x.id>y.id?1:0);
 // luôn tính lại toàn bộ: theo ngày, rồi theo thứ tự nhập
 function compute(){
+ loanCompute();
  for(const b of IDS){
   let n=db.books[b].opening;
-  const list=Object.entries(db.books[b].tx).map(([id,x])=>({...x,id,b,label:x.peer?(x.type==='chi'?'Chuyển sang ':'Nhận từ ')+bName(x.peer)+(x.who?' · '+x.who:''):x.who||(b==='save'?SAVE[x.type]:'')})).sort(byTime);
+  const list=Object.entries(db.books[b].tx).map(([id,x])=>({...x,id,b,label:x.peer?(x.type==='chi'?'Chuyển sang ':'Nhận từ ')+bName(x.peer)+(x.who?' · '+x.who:''):x.who||(b==='save'?SAVE[x.type]:'')})).concat(b==='save'?loanRows():[]).sort(byTime);
   for(const x of list)x.run=x.after=n+=S[x.type]*x.amount;
   C[b]={list,bal:n,opening:db.books[b].opening};
  }
 }
+let L={};          // L: các khoản cho vay đã tính: list, left (gốc còn lại), back (gốc đã thu), lai, ppl (số người đang vay)
+function loanCompute(){
+ const by={};for(const[id,p]of Object.entries(db.pays))(by[p.loan]??=[]).push({...p,id});
+ const list=Object.entries(db.loans).map(([id,l])=>{
+  const pays=(by[id]||[]).sort(byTime),goc=pays.reduce((t,p)=>t+p.goc,0),lai=pays.reduce((t,p)=>t+p.lai,0),left=Math.max(0,l.amount-goc);
+  return{...l,id,pays,goc,lai,left,st:!left?'done':goc?'part':'open'};
+ }).sort((a,b)=>(a.left?0:1)-(b.left?0:1)||byTime(b,a));
+ const t=k=>list.reduce((s,l)=>s+l[k],0);
+ L={list,left:t('left'),back:t('goc'),lai:t('lai'),ppl:new Set(list.filter(l=>l.left).map(l=>fold(l.who))).size};
+}
+// các dòng ra vào quỹ tiết kiệm riêng do cho vay; gain là phần lãi, tức phần thật sự làm tổng quỹ tăng
+const loanRows=()=>L.list.flatMap(l=>[...(l.src==='quy'?[{type:'chi',date:l.date,amount:l.amount,who:'',at:l.at,id:l.id,b:'save',loan:'loan',gain:0,label:'Cho '+l.who+' vay'+(l.note?' · '+l.note:'')}]:[]),
+ ...l.pays.filter(p=>p.to==='quy').map(p=>({type:'thu',date:p.date,amount:p.goc+p.lai,who:'',at:p.at,id:p.id,b:'save',loan:'pay',gain:p.lai,label:'Thu hồi từ '+l.who+(p.note?' · '+p.note:'')}))]);
 // gộp nhiều sổ: after là số dư của riêng sổ đó, run là tổng của các sổ
 function scope(ids){
  if(ids.length===1)return{ids,...C[ids[0]]};
@@ -73,7 +96,9 @@ function scope(ids){
 }
 const sums=a=>a.reduce((s,x)=>(s[x.type]+=x.amount,s),{thu:0,chi:0});
 // thu chi thật: chuyển nội bộ không phải thu nhập hay chi tiêu cá nhân; với quỹ thì tiền góp vào vẫn là thu của quỹ
-const real=sc=>sc.list.filter(x=>!x.peer||(isPot(x.b)&&!sc.ids.includes(x.peer)));
+// gốc cho vay và gốc thu hồi cũng không phải thu chi
+const real=sc=>sc.list.filter(x=>!x.loan&&(!x.peer||(isPot(x.b)&&!sc.ids.includes(x.peer))));
+const saveSums=a=>{const s=sums(a.filter(x=>!x.loan));s.lai=a.reduce((t,x)=>t+(x.gain||0),0);s.net=s.thu-s.chi+s.lai;return s};
 const inMonth=(a,m)=>a.filter(x=>x.date.startsWith(m));
 
 /* ---------- Thông báo, hỏi lại ---------- */
@@ -97,7 +122,7 @@ const navs=Object.entries(VIEWS).map(([k,[t,i]])=>`<a href="#${k}">${ic(i)}<span
 $('nav').innerHTML='<h1 id="navName"></h1>'+navs.slice(0,2).join('')+`<button id="plus" aria-label="Ghi giao dịch">${ic('plus')}<span>Ghi giao dịch</span></button>`+`<a href="#tiet-kiem" id="navSave">${ic('jar')}<span>Tiết kiệm riêng</span></a>`+navs.slice(2).join('')+`<button class="btn" id="navMove">${ic('swap')}Chuyển nội bộ</button>`;
 $('plus').onclick=()=>openSheet();$('navMove').onclick=()=>openSheet(null,'chuyen');
 $('acc').innerHTML=Object.entries(ACC).map(([k,a])=>`<button data-acc="${k}">${ic(a.icon)}<span>${esc(a.name.replace('A MẬP','A\u00a0MẬP'))}</span></button>`).join('');
-function setAcc(k){acc=k;only='';pick=null;Object.assign(f,{type:'',month:'',q:'',jar:'',n:60});put(TK,k);frame();if(view==='tiet-kiem'){location.hash='tong-quan';return}draw(true);scrollTo(0,0)}
+function setAcc(k){acc=k;only='';pick=null;Object.assign(f,{type:'',month:'',q:'',jar:'',n:60});put(TK,k);frame();if(inSavings()){location.hash='tong-quan';return}draw(true);scrollTo(0,0)}
 $('acc').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.acc!==acc)setAcc(b.dataset.acc)};
 function frame(){document.documentElement.dataset.acc=acc;for(const b of $('acc').children)b.setAttribute('aria-pressed',b.dataset.acc===acc)}
 const fit=(s,min)=>`style="--n:${Math.max(min,s.length*.62).toFixed(2)}"`;
@@ -159,8 +184,8 @@ function goalBox(b){
 function recap(){
  const t=today(),d=+t.slice(8),last=shift(t,1).slice(0,7)!==t.slice(0,7),m=d>=30||last?t.slice(0,7):d<=3?addMonth(t.slice(0,7),-1):'';
  if(!m||get(RECAP)===m)return'';
- const own=[...real(scope(['vcb'])),...real(scope(['fun']))],s=sums(inMonth(own,m)),q=sums(inMonth(real(scope([...FUNDS,'save'])),m)),sv=q.thu-q.chi;
- if(!(s.thu+s.chi+q.thu+q.chi))return'';
+ const own=[...real(scope(['vcb'])),...real(scope(['fun']))],s=sums(inMonth(own,m)),q=sums(inMonth(real(scope([...FUNDS,'save'])),m)),li=saveSums(inMonth(C.save.list,m)).lai,sv=q.thu-q.chi+li;
+ if(!(s.thu+s.chi+q.thu+q.chi+li))return'';
  return`<section class="recap full"><div class="head"><h2>Tổng kết ${mName(m).toLowerCase()}</h2><button class="ib" data-recap="${m}" aria-label="Đóng tổng kết">${ic('x')}</button></div>
  <div class="quick" style="margin-top:2px"><span>Thu của hai tài khoản riêng<b>${M(s.thu)}</b></span><span>Chi của hai tài khoản riêng<b>${M(s.chi)}</b>${s.thu?`bằng ${Math.round(s.chi/s.thu*100)}% số thu`:''}</span><span>Tiết kiệm vào các quỹ<b>${M(sv)}</b></span></div></section>`;
 }
@@ -197,24 +222,49 @@ function home(){
 /* ---------- Quỹ tiết kiệm riêng: sổ 'save', tách khỏi số dư, thu chi và 6 hũ của FUNNIE DO ---------- */
 let sMonth=null;
 const signed=n=>hide?M(n):(n>0?'+':'')+vnd(n);
+const inSavings=()=>view==='tiet-kiem'||view==='cho-vay';
 function saveCard(full){
- const sc=C.save,now=today().slice(0,7),m=sMonth||now,s=sums(inMonth(sc.list,m)),n=s.thu-s.chi,B=M(sc.bal),N=signed(n);
+ const sc=C.save,now=today().slice(0,7),m=sMonth||now,s=saveSums(inMonth(sc.list,m)),T=M(sc.bal+L.left),B=M(sc.bal),V=M(L.left),N=signed(s.net);
  const ms=[...new Set([now,m,...sc.list.map(x=>x.date.slice(0,7))])].sort().reverse();
  return`<section class="save full"><div class="head"><h2>🏦 Quỹ tiết kiệm riêng <span class="tl">(tích lũy)</span></h2>${full?'':'<a class="link" href="#tiet-kiem">Xem lịch sử</a>'}</div>
- <div class="save2"><div><p>Tổng tiết kiệm đến hiện tại</p><strong id="sBal" ${fit(B,8)}>${B}</strong><button class="prev" data-do="saveOpen">${ic('pen')}<span>Số dư tiết kiệm trước đó: <b>${M(sc.opening)}</b></span></button></div>
- <div><p><label for="sMonth">Tiết kiệm trong tháng</label> <select id="sMonth">${ms.map(k=>`<option value="${k}"${k===m?' selected':''}>${k.slice(5)}/${k.slice(0,4)}</option>`).join('')}</select></p><strong id="sNet" class="sm" ${fit(N,8)}>${N}</strong><p>${s.thu||s.chi?`Nạp ${M(s.thu)}, rút ${M(s.chi)}`:'Tháng này chưa có khoản nạp hay rút'}</p></div></div>
- <div class="two"><button class="btn main" data-do="saveIn">${ic('plus')}<span>Nạp<span class="tl"> tiết kiệm</span></span></button><button class="btn" data-do="saveOut">${ic('out')}<span>Rút<span class="tl"> tiết kiệm</span></span></button></div></section>`;
+ <div class="save2"><div><p>Tổng quỹ tiết kiệm thực tế</p><strong id="sTot" ${fit(T,8)}>${T}</strong>
+ <div class="parts"><div><span>Tiết kiệm riêng (đang giữ)</span><b id="sBal" ${fit(B,8)}>${B}</b></div><a href="#cho-vay"><span>Đang cho vay</span><b id="sLent" ${fit(V,8)}>${V}</b><span>${L.ppl?num(L.ppl)+' người đang vay':'Chưa có ai đang vay'}</span></a></div></div>
+ <div><p><label for="sMonth">Tiết kiệm trong tháng</label> <select id="sMonth">${ms.map(k=>`<option value="${k}"${k===m?' selected':''}>${k.slice(5)}/${k.slice(0,4)}</option>`).join('')}</select></p><strong id="sNet" class="sm" ${fit(N,8)}>${N}</strong><p>${s.thu||s.chi||s.lai?`Nạp ${M(s.thu)}, rút ${M(s.chi)}${s.lai?`, lãi ${M(s.lai)}`:''}`:'Tháng này chưa có khoản nạp hay rút'}</p><button class="prev" data-do="saveOpen">${ic('pen')}<span>Số dư tiết kiệm trước đó: <b>${M(sc.opening)}</b></span></button></div></div>
+ <div class="three"><button class="btn main" data-do="saveIn">${ic('plus')}<span>Nạp<span class="tl"> tiết kiệm</span></span></button><button class="btn" data-do="saveOut">${ic('out')}<span>Rút<span class="tl"> tiết kiệm</span></span></button><button class="btn" data-do="lend">${ic('plus')}<span>Ghi cho vay</span></button></div></section>`;
 }
-function savings(){
+const savings=()=>`<div class="view wide">${head('Tiết kiệm riêng')}${saveCard(1)}
+ <div class="seg full" id="saveTabs" role="group" aria-label="Khu vực">${[['tiet-kiem','Nạp và rút'],['cho-vay','Khoản cho vay']].map(([v,t])=>`<button data-tab="${v}" aria-pressed="${view===v}">${t}</button>`).join('')}</div>
+ ${view==='cho-vay'?loansBox():saveLog()}</div>`;
+function saveLog(){
  const sc=C.save,by=new Map();let first='';
  for(const x of [...sc.list].reverse()){const m=x.date.slice(0,7);by.has(m)?by.get(m).push(x):by.set(m,[x]);first=x.date}
- const rows=[...by].map(([m,xs])=>{const s=sums(xs);return`<tr class="mo"><th colspan="4" scope="rowgroup">${mName(m)}: ${signed(s.thu-s.chi)}</th><th class="r">${M(xs[0].after)}</th><th></th></tr>`+xs.map(x=>`<tr><td class="d">${dmy(x.date)}</td><td class="t">${x.type==='thu'?'Nạp +':'Rút −'}</td><td class="r a ${x.type==='thu'?'thu':''}">${hide?'•••':(x.type==='thu'?'+':'−')+vnd(x.amount)}</td><td class="w">${esc(x.label)}</td><td class="r s${x.after<0?' neg':''}">${M(x.after)}</td><td class="x"><button class="btn" data-edit="${esc(x.id)}" data-b="save">Sửa</button><button class="btn bad" data-del="${esc(x.id)}" data-b="save">Xóa</button></td></tr>`).join('')}).join('');
- return`<div class="view wide">${head('Tiết kiệm riêng')}${saveCard(1)}
- <section class="panel full"><div class="head"><h2>Lịch sử nạp và rút</h2></div>
+ const kindOf=x=>x.loan==='loan'?'Cho vay −':x.loan?'Thu hồi +':x.type==='thu'?'Nạp +':'Rút −';
+ const btns=x=>{const i=esc(x.id),k=x.loan==='loan'?['ledit','ldel']:x.loan?['pedit','pdel']:['edit','del'];return`<button class="btn" data-${k[0]}="${i}" data-b="save">Sửa</button><button class="btn bad" data-${k[1]}="${i}" data-b="save">Xóa</button>`};
+ const rows=[...by].map(([m,xs])=>`<tr class="mo"><th colspan="4" scope="rowgroup">${mName(m)}: ${signed(saveSums(xs).net)}</th><th class="r">${M(xs[0].after)}</th><th></th></tr>`+xs.map(x=>`<tr><td class="d">${dmy(x.date)}</td><td class="t">${kindOf(x)}</td><td class="r a ${x.type==='thu'?'thu':''}">${hide?'•••':(x.type==='thu'?'+':'−')+vnd(x.amount)}</td><td class="w">${esc(x.label)}${x.gain?` (lãi ${M(x.gain)})`:''}</td><td class="r s${x.after<0?' neg':''}">${M(x.after)}</td><td class="x">${btns(x)}</td></tr>`).join('')).join('');
+ return`<section class="panel full"><div class="head"><h2>Lịch sử nạp và rút</h2></div>
  <div class="svBox"><table class="sv"><thead><tr><th>Ngày</th><th>Loại</th><th class="r">Số tiền</th><th>Ghi chú</th><th class="r">Tổng lũy kế sau giao dịch</th><th><span class="sr">Thao tác</span></th></tr></thead><tbody>${rows}<tr class="op"><td class="d">${first?'Trước '+dmy(first):'Kỳ trước'}</td><td class="t"></td><td class="r a"></td><td class="w">Số dư tiết kiệm trước đó</td><td class="r s">${M(sc.opening)}</td><td class="x"><button class="btn" data-do="saveOpen">Sửa</button></td></tr></tbody></table></div>
  ${sc.list.length?'':'<p class="mute" style="margin-top:12px">Chưa có khoản nạp hay rút nào. Bấm Nạp tiết kiệm để ghi khoản đầu tiên.</p>'}
  <div class="two" style="margin-top:16px"><button class="btn" data-do="xlsxSave">Xuất Excel</button><button class="btn" data-do="csvSave">Xuất CSV</button></div></section>
- <p class="mute full">Nạp và rút ở đây không đổi số dư, thu chi hay 6 hũ của FUNNIE DO. Muốn trừ tiền từ FUNNIE DO cùng lúc, hãy dùng Chuyển nội bộ sang Quỹ tiết kiệm riêng, và không ghi thêm khoản nạp.</p></div>`;
+ <p class="mute full">Lũy kế trong bảng là tiền đang giữ. Gốc cho vay và gốc thu hồi không tính vào tiết kiệm trong tháng, chỉ tính phần lãi.</p>
+ <p class="mute full">Nạp và rút ở đây không đổi số dư, thu chi hay 6 hũ của FUNNIE DO. Muốn trừ tiền từ FUNNIE DO cùng lúc, hãy dùng Chuyển nội bộ sang Quỹ tiết kiệm riêng, và không ghi thêm khoản nạp.</p>`;
+}
+/* ---------- Khoản cho vay ---------- */
+const LST={open:'Đang vay',part:'Trả một phần',done:'Đã thu hồi hết'},SRC={quy:'Trích từ quỹ tiết kiệm riêng',ngoai:'Nguồn ngoài'},TO={quy:'Cộng vào quỹ tiết kiệm riêng',ngoai:'Chỉ ghi nhận'};
+let lf='';const opened=new Set();
+function loanItem(l){
+ const i=esc(l.id),late=l.left&&l.due&&l.due<today(),fig=(t,n)=>`<span>${t}<b>${M(n)}</b></span>`;
+ return`<article class="loan"><div class="head"><h3>${esc(l.who)}</h3><span class="tag ${l.st}">${LST[l.st]}</span></div>
+ <p class="mute">Vay ngày ${dmy(l.date)}${l.due?`, hẹn trả ${dmy(l.due)}`:''}${late?' <b class="neg">Quá hạn</b>':''}<br>${SRC[l.src]}</p>${l.note?`<p class="note">${esc(l.note)}</p>`:''}
+ <div class="figs">${fig('Tiền cho vay',l.amount)}${fig('Đã thu hồi (gốc)',l.goc)}${fig('Còn nợ (gốc)',l.left)}${l.lai?fig('Lãi đã thu',l.lai):''}</div>
+ <div class="ops">${l.left?`<button class="btn main" data-collect="${i}">Thu hồi nợ</button>`:''}<button class="btn" data-ledit="${i}">Sửa</button><button class="btn bad" data-ldel="${i}">Xóa</button></div>
+ ${l.pays.length?`<details data-l="${i}"${opened.has(l.id)?' open':''}><summary>Lịch sử thu hồi (${l.pays.length} lần)</summary>${[...l.pays].reverse().map(p=>`<div class="pay"><div><b>${dmy(p.date)}</b><p>Gốc ${M(p.goc)}${p.lai?`, lãi ${M(p.lai)}`:''}</p><p class="mute">${TO[p.to]}${p.note?' · '+esc(p.note):''}</p></div><div class="ops"><button class="btn" data-pedit="${esc(p.id)}">Sửa</button><button class="btn bad" data-pdel="${esc(p.id)}">Xóa</button></div></div>`).join('')}</details>`:''}</article>`;
+}
+function loansBox(){
+ const on=L.list.filter(l=>l.left),off=L.list.filter(l=>!l.left),a=lf==='open'?on:lf==='done'?off:L.list;
+ return`<section class="panel full"><div class="head"><h2>Khoản cho vay</h2><button class="btn main" data-do="lend">${ic('plus')}Ghi cho vay</button></div>
+ <div class="quick lsum"><span>Đang cho vay (gốc còn lại)<b id="lLeft">${M(L.left)}</b></span><span>Đã thu hồi về (gốc)<b id="lBack">${M(L.back)}</b></span><span>Tổng lãi đã thu<b id="lLai">${M(L.lai)}</b></span></div>
+ ${L.list.length?`<div class="seg" role="group" aria-label="Lọc khoản vay">${[['','Tất cả',L.list],['open','Đang vay',on],['done','Đã thu hồi hết',off]].map(([v,t,x])=>`<button data-lf="${v}" aria-pressed="${lf===v}">${t} (${x.length})</button>`).join('')}</div>
+ ${a.length?a.map(loanItem).join(''):`<p class="mute" style="padding:20px 0">${lf==='open'?'Không còn ai đang vay.':'Chưa có khoản nào thu hồi hết.'}</p>`}`:'<p class="mute" style="padding:12px 0">Chưa có khoản cho vay nào. Bấm Ghi cho vay để thêm khoản đầu tiên.</p>'}</section>`;
 }
 const fundPick=()=>acc==='duo'?`<div class="pick3 full" role="group" aria-label="Quỹ">${[['','Cả 3 quỹ'],...FUNDS.map(b=>[b,BOOK[b].em+' '+BOOK[b].short])].map(([b,t])=>`<button data-fund="${b}" aria-pressed="${only===b}">${t}</button>`).join('')}</div>`:'';
 const filtered=()=>{const q=fold(f.q);return scope(books()).list.filter(x=>(!f.month||x.date.startsWith(f.month))&&(!f.type||x.type===f.type)&&(f.jar===''||x.jar===+f.jar)&&(!q||fold(x.label).includes(q)))};
@@ -290,38 +340,44 @@ const settings=()=>{const last=get(BK),t=get(THEME)||'';return`<div class="view 
  <section class="panel set"><h2>Sao lưu cả 3 tài khoản</h2><p class="mute">${Sync.linked()?'Đồng bộ không thay cho sao lưu: xóa nhầm ở một máy thì các máy khác cũng mất.':'Sổ chỉ nằm trên máy này.'} Hãy sao lưu thường xuyên và cất file ở nơi khác. ${last?`Lần gần nhất: ${dmy(last)}.`:'Bạn chưa sao lưu lần nào.'}</p><div class="duo"><button class="btn main" data-do="backup">Sao lưu</button><button class="btn" data-do="restore">Khôi phục</button></div></section>
  <section class="panel set"><h2>Giao diện</h2><div class="seg" role="group" aria-label="Giao diện">${[['','Theo máy'],['light','Sáng'],['dark','Tối']].map(([v,n])=>`<button data-theme-set="${v}" aria-pressed="${t===v}">${n}</button>`).join('')}</div></section>
  <section class="panel set"><h2>Xuất toàn bộ ${esc(ACC[acc].name)}</h2><p class="mute">Muốn xuất theo tháng hoặc theo người, hãy lọc trong Lịch sử rồi xuất ở đó.</p><div class="duo"><button class="btn" data-do="xlsxAll">Excel</button><button class="btn" data-do="csvAll">CSV</button></div></section></div>`};
-const DRAW={'tong-quan':home,'lich-su':history,'bao-cao':report,'cai-dat':settings,'tiet-kiem':savings};
+const DRAW={'tong-quan':home,'lich-su':history,'bao-cao':report,'cai-dat':settings,'tiet-kiem':savings,'cho-vay':savings};
 function draw(anim){
  const y=scrollY,x=$('funds')?.scrollLeft||0;$('appName').textContent=$('navName').textContent=db.name;$('app').innerHTML=DRAW[view]();if(x&&$('funds'))$('funds').scrollLeft=x;if(!anim){$('app').firstElementChild.style.animation='none';scrollTo(0,y)}
  if(view==='bao-cao')drawLine();
 }
 function route(){
- const h=location.hash.slice(1);view=DRAW[h]?h:'tong-quan';
- if(view==='tiet-kiem'&&acc!=='fun'){acc='fun';only='';put(TK,acc);frame()}
- for(const a of $('nav').querySelectorAll('a'))a.hash.slice(1)===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
- document.title=(view==='tong-quan'?'':(VIEWS[view]?.[0]||'Tiết kiệm riêng')+' · ')+db.name;draw(true);scrollTo(0,0);
+ const was=inSavings(),h=location.hash.slice(1);view=DRAW[h]?h:'tong-quan';
+ if(inSavings()&&acc!=='fun'){acc='fun';only='';put(TK,acc);frame()}
+ for(const a of $('nav').querySelectorAll('a'))a.hash.slice(1)===(view==='cho-vay'?'tiet-kiem':view)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+ document.title=(view==='tong-quan'?'':(VIEWS[view]?.[0]||(view==='cho-vay'?'Khoản cho vay':'Tiết kiệm riêng'))+' · ')+db.name;
+ if(was&&inSavings())return draw();        // đổi khu vực trong cùng trang: giữ nguyên chỗ đang xem
+ draw(true);scrollTo(0,0);if(view==='cho-vay')$('saveTabs').scrollIntoView();
 }
 
 /* ---------- Thao tác ---------- */
 const HEAD=['Ngày','Loại','Số tiền (VNĐ)','Của ai / Mục đích','Số dư sau giao dịch (VNĐ)'];
 function saveTable(m){
- const sc=C.save,a=m?inMonth(sc.list,m):sc.list,s=sums(a);
+ const sc=C.save,a=m?inMonth(sc.list,m):sc.list,s=saveSums(a),q=sums(a.filter(x=>x.loan));
  return{name:'Tiết kiệm riêng',head:['Ngày','Loại','Số tiền (VNĐ)','Ghi chú','Tổng lũy kế sau giao dịch (VNĐ)'],
-  rows:[...(m?[]:[['','Số dư trước đó','','Số dư tiết kiệm trước đó',sc.opening]]),...a.map(x=>[{d:x.date},SAVE[x.type],x.amount,x.label,x.after])],
-  foot:[['','Tổng nạp',s.thu,'',''],['','Tổng rút',s.chi,'',''],m?['','Tiết kiệm trong tháng',s.thu-s.chi,'','']:['','Tổng đến hiện tại','','',sc.bal]]};
+  rows:[...(m?[]:[['','Số dư trước đó','','Số dư tiết kiệm trước đó',sc.opening]]),...a.map(x=>[{d:x.date},x.loan==='loan'?'Cho vay':x.loan?'Thu hồi nợ':SAVE[x.type],x.amount,x.label+(x.gain?` (lãi ${vnd(x.gain)})`:''),x.after])],
+  foot:[['','Tổng nạp',s.thu,'',''],['','Tổng rút',s.chi,'',''],...(q.thu||q.chi?[['','Cho vay từ quỹ',q.chi,'',''],['','Thu hồi về quỹ (gốc và lãi)',q.thu,'','']]:[]),
+   ...(m?[['','Tiết kiệm trong tháng',s.net,'','']]:[['',L.list.length?'Tiết kiệm riêng đang giữ':'Tổng đến hiện tại','','',sc.bal],...(L.list.length?[['','Đang cho vay (gốc còn lại)','','',L.left],['','Tổng quỹ tiết kiệm thực tế','','',sc.bal+L.left]]:[])])]};
 }
+const loanTabs=()=>!L.list.length?[]:[{name:'Khoản cho vay',w:[13,24,20,22,20,20,18,13,30,36],head:['Ngày vay','Người vay','Tiền cho vay (VNĐ)','Đã thu hồi gốc (VNĐ)','Còn nợ gốc (VNĐ)','Lãi đã thu (VNĐ)','Trạng thái','Hẹn trả','Nguồn tiền','Ghi chú'],
+  rows:L.list.map(l=>[{d:l.date},l.who,l.amount,l.goc,l.left,l.lai,LST[l.st],l.due?{d:l.due}:'',SRC[l.src],l.note]),foot:[['','Tổng',L.list.reduce((t,l)=>t+l.amount,0),L.back,L.left,L.lai]]},
+ ...(L.list.some(l=>l.pays.length)?[{name:'Thu hồi nợ',w:[13,24,20,16,30,36],head:['Ngày thu','Người vay','Gốc thu hồi (VNĐ)','Lãi (VNĐ)','Nơi nhận tiền','Ghi chú'],rows:L.list.flatMap(l=>l.pays.map(p=>({...p,w:l.who}))).sort(byTime).map(p=>[{d:p.date},p.w,p.goc,p.lai,TO[p.to],p.note]),foot:[['','Tổng',L.back,L.lai]]}]:[])];
 const give=(ext,tabs,slug,m)=>saveFile(ext==='csv'?new Blob([toCsv(tabs)],{type:'text/csv;charset=utf-8'}):toXlsx(tabs),`so-quy-${slug}-${m||today()}.${ext}`);
 const save=(ext,all)=>{
  const sc=scope(all?ACC[acc].books:books()),a=all?sc.list:filtered(),on=!all&&isFiltered(),s=sums(a),extra=acc==='fun'?'Hũ chi':acc==='duo'?'Quỹ':'',E=v=>extra?[v]:[];
  // kèm quỹ tiết kiệm riêng khi xuất cả sổ hoặc chỉ lọc theo tháng
- const more=acc==='fun'&&(!on||(f.month&&!f.type&&f.jar===''&&!f.q.trim()))&&(C.save.list.length||C.save.opening)?[saveTable(on?f.month:'')]:[];
+ const more=acc==='fun'&&(!on||(f.month&&!f.type&&f.jar===''&&!f.q.trim()))&&(C.save.list.length||C.save.opening||L.list.length)?[saveTable(on?f.month:''),...(on?[]:loanTabs())]:[];
  if(!a.length&&!more.length)return toast('Sổ chưa có giao dịch để xuất.');
  const t={name:'Sổ quỹ',head:[...HEAD,...E(extra)],
   rows:[...(on?[]:sc.ids.map(b=>['','Số dư đầu kỳ','','',C[b].opening,...E(isFund(b)?bName(b):'')])),...a.map(x=>[{d:x.date},x.type==='thu'?'Thu':'Chi',x.amount,x.label,x.after,...E(isFund(x.b)?bName(x.b):JARS[x.jar]?.[0]||'')])],
   foot:[['','Tổng thu',s.thu,'',''],['','Tổng chi',s.chi,'',''],on?['','Chênh lệch',s.thu-s.chi,'','']:['','Số dư hiện tại','','',sc.bal]]};
  give(ext,[t,...more],{vcb:'vcb',fun:'funnie-do',duo:'3-quy'}[acc],!all&&f.month);
 };
-const DO={add:()=>openSheet(),move:()=>openSheet(null,'chuyen'),saveIn:()=>openSheet(null,'thu',1),saveOut:()=>openSheet(null,'chi',1),xlsxSave:()=>give('xlsx',[saveTable()],'tiet-kiem-rieng'),csvSave:()=>give('csv',[saveTable()],'tiet-kiem-rieng'),
+const DO={lend:()=>openLoan(),add:()=>openSheet(),move:()=>openSheet(null,'chuyen'),saveIn:()=>openSheet(null,'thu',1),saveOut:()=>openSheet(null,'chi',1),xlsxSave:()=>give('xlsx',[saveTable(),...loanTabs()],'tiet-kiem-rieng'),csvSave:()=>give('csv',[saveTable(),...loanTabs()],'tiet-kiem-rieng'),
  saveOpen:()=>{$('pAmt').value=db.books.save.opening?num(db.books.save.opening):'';$('prev').showModal()},hide:()=>{hide=!hide;put(HIDE,hide?'1':null);draw()},
  clear:()=>{Object.assign(f,{type:'',month:'',q:'',jar:'',n:60});draw()},more:()=>{f.n+=60;$('res').innerHTML=results()},
  xlsx:()=>save('xlsx'),csv:()=>save('csv'),xlsxAll:()=>save('xlsx',1),csvAll:()=>save('csv',1),
@@ -334,6 +390,13 @@ $('app').addEventListener('click',e=>{
  if(d.do)DO[d.do]();
  else if(d.edit)openSheet(C[d.b].list.find(x=>x.id===d.edit));
  else if(d.del){const x=C[d.b].list.find(x=>x.id===d.del);ask('Xóa giao dịch này?',`${x.type==='thu'?'Thu':'Chi'} ${vnd(x.amount)}, ngày ${dmy(x.date)}, ${x.label}. ${x.peer?'Dòng tương ứng ở '+bName(x.peer)+' cũng sẽ bị xóa. ':''}Số dư các dòng sau sẽ được tính lại.`,'Xóa',1,()=>{const u=undo('Đã xóa.');if(edit(B=>drop(B,x)))u()})}
+ else if(d.tab){if(d.tab!==view)location.hash=d.tab}
+ else if('lf'in d){lf=d.lf;draw()}
+ else if(d.ledit)openLoan(d.ledit);
+ else if(d.collect)openPay(d.collect);
+ else if(d.pedit)openPay(db.pays[d.pedit].loan,d.pedit);
+ else if(d.ldel){const l=L.list.find(l=>l.id===d.ldel);ask('Xóa khoản cho vay này?',`${l.who} vay ${vnd(l.amount)}, ngày ${dmy(l.date)}.${l.pays.length?` ${l.pays.length} lần thu hồi của khoản này cũng bị xóa.`:''}${l.src==='quy'||l.pays.some(p=>p.to==='quy')?' Các dòng tương ứng trong Tiết kiệm riêng cũng mất và số dư được tính lại.':''}`,'Xóa',1,()=>{const u=undo('Đã xóa khoản cho vay.');if(edit((B,j)=>{delete j.loans[l.id];for(const p of l.pays)delete j.pays[p.id]}))u()})}
+ else if(d.pdel){const p=db.pays[d.pdel];ask('Xóa lần thu hồi này?',`Gốc ${vnd(p.goc)}${p.lai?`, lãi ${vnd(p.lai)}`:''}, ngày ${dmy(p.date)}, ${db.loans[p.loan].who}. Số gốc còn nợ${p.to==='quy'?' và số dư Tiết kiệm riêng':''} sẽ được tính lại.`,'Xóa',1,()=>{const u=undo('Đã xóa lần thu hồi.');if(edit((B,j)=>{delete j.pays[d.pdel]}))u()})}
  else if('fund'in d){only=d.fund;f.n=60;draw()}
  else if(d.goal)openGoal(d.goal);
  else if(d.recap){put(RECAP,d.recap);draw()}
@@ -341,6 +404,7 @@ $('app').addEventListener('click',e=>{
  else if(d.m){pick=d.m;draw()}
  else if('themeSet'in d){put(THEME,d.themeSet||null);d.themeSet?document.documentElement.dataset.theme=d.themeSet:delete document.documentElement.dataset.theme;draw()}
 });
+$('app').addEventListener('toggle',e=>{const k=e.target.dataset?.l;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
 $('app').addEventListener('input',e=>{
  if(e.target.id==='q'){f.q=e.target.value;f.n=60;$('res').innerHTML=results()}
  else if(e.target.id==='month'){f.month=e.target.value;f.n=60;$('res').innerHTML=results()}
@@ -359,7 +423,7 @@ $('file').onchange=async e=>{
  try{
   const j=JSON.parse(await file.text()),bad=b=>!b||!Number.isSafeInteger(b.opening)||!Object.values(b.tx).every(valid);if(j.app!=='so-quy')throw 0;
   let next,msg;const n=o=>num(Object.keys(o.tx).length);
-  if(j.books){const miss=!j.books.save;if(miss)j.books.save=db.books.save;if(IDS.some(b=>bad(j.books[b])))throw 0;next=normal(j);msg=`File có: ${IDS.map(b=>bName(b)+' '+n(next.books[b])+' giao dịch').join(', ')}. ${miss?'Các sổ khác sẽ bị thay thế; Quỹ tiết kiệm riêng giữ như hiện tại vì file chưa có phần này.':'Toàn bộ sổ đang có ở cả 3 tài khoản sẽ bị thay thế.'}`}
+  if(j.books){const miss=!j.books.save;if(miss)j.books.save=db.books.save;const noLoan=!j.loans;if(noLoan){j.loans=db.loans;j.pays=db.pays}if(IDS.some(b=>bad(j.books[b]))||!Object.values(j.loans).every(okLoan)||!Object.values(j.pays||{}).every(okPay))throw 0;next=normal(j);const keep=[miss?'Quỹ tiết kiệm riêng':'',noLoan&&Object.keys(db.loans).length?'Khoản cho vay':''].filter(Boolean).join(' và ');msg=`File có: ${IDS.map(b=>bName(b)+' '+n(next.books[b])+' giao dịch').join(', ')}${noLoan?'':`, ${num(Object.keys(next.loans).length)} khoản cho vay`}. ${keep?`Các phần khác sẽ bị thay thế; ${keep} giữ như hiện tại vì file chưa có phần này.`:'Toàn bộ sổ đang có ở cả 3 tài khoản sẽ bị thay thế.'}`}
   else{if(bad(j))throw 0;next=structuredClone(db);const one=clean(j);
    // bản cũ chỉ có một sổ: thay sổ VCB, bỏ các dòng chuyển tiền đang nối với nó ở sổ khác
    for(const b of IDS)if(b!=='vcb')for(const[i,x]of Object.entries(next.books[b].tx))if(x.peer==='vcb')delete next.books[b].tx[i];
@@ -406,9 +470,9 @@ function chips(){
  $('chips').innerHTML=o.map(([,x])=>`<button type="button">${esc(x.name)}</button>`).join('');$('chips').hidden=!o.length;$('chips').scrollLeft=0;
 }
 function openSheet(x,k,sv){
- cur=x||null;inSave=x?x.b==='save'&&!x.peer:!!sv||(view==='tiet-kiem'&&k!=='chuyen');if(!x&&inSave&&!k)k='thu';kind=x?(x.peer?'chuyen':x.type):k||'chi';$('shT').textContent=(x?'Sửa ':'Ghi ')+(inSave?'tiết kiệm':'giao dịch');$('again').hidden=!!x;$('save').style.gridColumn=x?'1/-1':'';$('save').textContent=x?'Lưu thay đổi':'Lưu';
+ cur=x||null;inSave=x?x.b==='save'&&!x.peer:!!sv||(inSavings()&&k!=='chuyen');if(!x&&inSave&&!k)k='thu';kind=x?(x.peer?'chuyen':x.type):k||'chi';$('shT').textContent=(x?'Sửa ':'Ghi ')+(inSave?'tiết kiệm':'giao dịch');$('again').hidden=!!x;$('save').style.gridColumn=x?'1/-1':'';$('save').textContent=x?'Lưu thay đổi':'Lưu';
  $('amt').value=x?num(x.amount):'';$('who').value=x?x.who:'';$('day').value=x?x.date:today();
- const out=x?.peer?(x.type==='chi'?x.b:x.peer):acc==='duo'?'vcb':acc,into=x?.peer?(x.type==='chi'?x.peer:x.b):acc==='duo'?only||FUNDS[0]:inSave||view==='tiet-kiem'?'save':FUNDS[0];
+ const out=x?.peer?(x.type==='chi'?x.b:x.peer):acc==='duo'?'vcb':acc,into=x?.peer?(x.type==='chi'?x.peer:x.b):acc==='duo'?only||FUNDS[0]:inSave||inSavings()?'save':FUNDS[0];
  $('from').value=out;$('to').value=into;$('fund').value=x&&isFund(x.b)?x.b:only||FUNDS[0];$('jar').dataset.mv='';
  const j=x?.peer&&x.type==='thu'?db.books[x.peer].tx[x.id]?.jar:x?.jar;
  sheetState();$('jar').value=j===undefined?'':String(j);
@@ -450,6 +514,54 @@ function submit(again){
 /* ---------- Số dư tiết kiệm trước đó ---------- */
 $('pAmt').addEventListener('input',e=>money(e.target));
 $('fPrev').onsubmit=e=>{e.preventDefault();const v=parse($('pAmt').value)||0,u=undo('Đã lưu số dư tiết kiệm trước đó.');if(edit(B=>{B.save.opening=v})){$('prev').close();u()}};
+/* ---------- Ghi cho vay, thu hồi nợ ---------- */
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const radio=(n,v)=>{for(const r of document.getElementsByName(n))if(v===undefined){if(r.checked)return r.value}else r.checked=r.value===v};
+const preview=(el,bal,left,over)=>{const s=(t,n)=>`<span>${t}<b class="${n<0?'neg':''}">${M(n)}</b></span>`;$(el).innerHTML='<p>Sau khi lưu</p>'+s(over?'Vượt số đang giữ':'Tiết kiệm riêng',bal)+s('Đang cho vay',left)+s('Tổng thực tế',bal+left);$(el).classList.toggle('warn',over)};
+const stop1=(id,m)=>{toast(m);$(id).focus()};
+let lId='',yLoan='',yId='';
+function loanState(){
+ const a=parse($('lAmt').value)||0,l=L.list.find(l=>l.id===lId),q=radio('src')==='quy',bal=C.save.bal+(l?.src==='quy'?l.amount:0)-(q?a:0);
+ preview('lAfter',bal,L.left-(l?.left||0)+Math.max(0,a-(l?.goc||0)),q&&a>0&&bal<0);
+}
+function openLoan(id){
+ const l=db.loans[id];lId=l?id:'';$('loanT').textContent=l?'Sửa khoản cho vay':'Ghi cho vay';$('lWho').value=l?.who||'';$('lAmt').value=l?num(l.amount):'';$('lDay').value=l?.date||today();$('lDue').value=l?.due||'';$('lNote').value=l?.note||'';radio('src',l?.src||'ngoai');
+ $('lNames').innerHTML=[...new Map(L.list.map(x=>[fold(x.who),x.who])).values()].map(w=>`<option value="${esc(w)}">`).join('');
+ loanState();$('loan').showModal();$('loan').scrollTop=0;$('lWho').focus();
+}
+$('lAmt').addEventListener('input',e=>money(e.target));$('fLoan').addEventListener('input',loanState);
+$('fLoan').onsubmit=e=>{
+ e.preventDefault();const who=$('lWho').value.trim(),amount=parse($('lAmt').value),date=$('lDay').value,due=$('lDue').value,l=L.list.find(l=>l.id===lId);
+ if(!who)return stop1('lWho','Nhập tên người vay.');
+ if(!amount)return stop1('lAmt','Nhập số tiền cho vay lớn hơn 0.');
+ if(!date)return stop1('lDay','Chọn ngày cho vay.');
+ if(due&&due<date)return stop1('lDue','Ngày hẹn trả phải từ ngày cho vay trở đi.');
+ if(l&&amount<l.goc)return stop1('lAmt',`Khoản này đã thu hồi ${vnd(l.goc)} tiền gốc, số cho vay không được nhỏ hơn.`);
+ if(l?.pays.length&&date>l.pays[0].date)return stop1('lDay',`Ngày cho vay phải trước lần thu hồi đầu tiên, ${dmy(l.pays[0].date)}.`);
+ const id=lId||newId(),u=undo(lId?'Đã sửa khoản cho vay.':'Đã ghi khoản cho vay.');
+ if(edit((B,j)=>{j.loans[id]=loanOf({who,amount,date,due,note:$('lNote').value.trim(),src:radio('src'),at:db.loans[id]?.at||Date.now()})})){$('loan').close();u()}
+};
+const rest=()=>{const l=L.list.find(l=>l.id===yLoan);return l?l.left+(db.pays[yId]?.goc||0):0};      // gốc còn lại nếu bỏ lần thu đang sửa
+function payState(){
+ const g=parse($('yGoc').value)||0,i=parse($('yLai').value)||0,o=db.pays[yId];
+ preview('yAfter',C.save.bal-(o?.to==='quy'?o.goc+o.lai:0)+(radio('to')==='quy'?g+i:0),L.left+(o?.goc||0)-g,false);
+}
+function openPay(loan,id){
+ const p=db.pays[id];yLoan=loan;yId=p?id:'';$('payT').textContent=(p?'Sửa lần thu hồi: ':'Thu hồi nợ: ')+db.loans[loan].who;$('yGoc').value=num(p?p.goc:rest());$('yLai').value=num(p?.lai||0);$('yDay').value=p?.date||today();$('yNote').value=p?.note||'';radio('to',p?.to||'quy');
+ $('yLeft').textContent=`Gốc còn lại ${vnd(rest())}. Nếu mới trả một phần, sửa lại số này.`;
+ payState();$('pay').showModal();$('pay').scrollTop=0;$('yGoc').focus();
+}
+for(const i of['yGoc','yLai'])$(i).addEventListener('input',e=>money(e.target));$('fPay').addEventListener('input',payState);
+$('fPay').onsubmit=e=>{
+ e.preventDefault();const goc=parse($('yGoc').value)||0,lai=parse($('yLai').value)||0,date=$('yDay').value,l=db.loans[yLoan];
+ if(!l){$('pay').close();return toast('Khoản cho vay này đã bị xóa ở máy khác.')}
+ if(goc>rest())return stop1('yGoc',`Tiền gốc chỉ còn ${vnd(rest())}. Phần trả thêm hãy ghi vào ô Tiền lãi.`);
+ if(!(goc+lai))return stop1('yGoc','Nhập tiền gốc hoặc tiền lãi lớn hơn 0.');
+ if(!date)return stop1('yDay','Chọn ngày thu hồi.');
+ if(date<l.date)return stop1('yDay',`Ngày thu hồi phải từ ngày cho vay, ${dmy(l.date)}, trở đi.`);
+ const id=yId||newId(),u=undo(yId?'Đã sửa lần thu hồi.':`Đã thu hồi ${M(goc+lai)}.`);
+ if(edit((B,j)=>{j.pays[id]=payOf({loan:yLoan,goc,lai,date,note:$('yNote').value.trim(),to:radio('to'),at:db.pays[id]?.at||Date.now()})})){$('pay').close();u()}
+};
 /* ---------- Mục tiêu của quỹ ---------- */
 let gBook;
 function openGoal(b){gBook=b;const g=db.books[b].goal;$('goalT').textContent='Mục tiêu: '+bName(b);$('gAmt').value=g?num(g.amount):'';$('gDay').value=g?.date||'';$('gDel').hidden=!g;$('goal').showModal()}
@@ -477,9 +589,9 @@ $('app').addEventListener('focusout',()=>{if(later)setTimeout(()=>{if(later)soft
 let pickLink=null;
 $('link').addEventListener('close',()=>{pickLink?.(null);pickLink=null});
 $('link').addEventListener('click',e=>{const v=e.target.closest('[data-pick]')?.dataset.pick;if(v&&pickLink){const p=pickLink;pickLink=null;$('link').close();p(v)}});
-const count=d=>num(IDS.reduce((t,b)=>t+Object.keys(d.books[b].tx).length,0))+' giao dịch';
+const count=d=>num(IDS.reduce((t,b)=>t+Object.keys(d.books[b].tx).length,0))+' giao dịch'+(Object.keys(d.loans).length?` và ${num(Object.keys(d.loans).length)} khoản cho vay`:'');
 Sync.init({normal,toast,db:()=>db,
- replace(n){if(!Object.keys(Sync.changes(db,n)).length)return;put(KEY,JSON.stringify(n));db=n;compute();softDraw();if($('sheet').open)sheetState()},
+ replace(n){if(!Object.keys(Sync.changes(db,n)).length)return;put(KEY,JSON.stringify(n));db=n;compute();softDraw();if($('sheet').open)sheetState();if($('loan').open)loanState();if($('pay').open)payState()},
  status(){const e=$('syncBox');if(e)e.innerHTML=syncBox();const t=$('syncTip');if(t)t.outerHTML=syncTip()},
  choose:(k,local,cloud)=>new Promise(ok=>{
   pickLink=ok;$('linkT').textContent=k==='first'?'Đưa sổ trên máy này lên mạng?':'Máy này và sổ chung đang khác nhau';

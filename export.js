@@ -10,12 +10,12 @@ function toXlsx(tabs){
  const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n',M='http://schemas.openxmlformats.org/',S=M+'spreadsheetml/2006/main',R=M+'officeDocument/2006/relationships',P=M+'package/2006/';
  const clean=s=>esc(s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,''));
  // kiểu ô: 0 thường, 1 tiêu đề, 2 ngày, 3 tiền, 4 chữ đậm, 5 tiền đậm
- const row=(r,i,b)=>`<row r="${i}">`+r.map((v,c)=>{const ref=`r="${'ABCDEFG'[c]}${i}"`;
+ const row=(r,i,b)=>`<row r="${i}">`+r.map((v,c)=>{const ref=`r="${String.fromCharCode(65+c)}${i}"`;
   if(v==='')return'';
   if(v.d){const[y,m,d]=v.d.split('-').map(Number);return`<c ${ref} s="2"><v>${Date.UTC(y,m-1,d)/864e5+25569}</v></c>`}
   if(typeof v==='number')return`<c ${ref} s="${b?5:3}"><v>${v}</v></c>`;
   return`<c ${ref} t="inlineStr" s="${b===2?1:b?4:0}"><is><t xml:space="preserve">${clean(v)}</t></is></c>`}).join('')+'</row>';
- const sheet=({head,rows,foot})=>{let i=1;const body=row(head,i++,2)+rows.map(r=>row(r,i++,0)).join('')+(i++,foot.map(r=>row(r,i++,1)).join(''));return`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[13,16,18,40,26,30].slice(0,head.length).map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`};
+ const sheet=({head,rows,foot,w})=>{let i=1;const body=row(head,i++,2)+rows.map(r=>row(r,i++,0)).join('')+(i++,foot.map(r=>row(r,i++,1)).join(''));return`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${head.map((_,c)=>w?.[c]??[13,16,18,40,26,30][c]??20).map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`};
  const files={
  '[Content_Types].xml':`<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${tabs.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
  '_rels/.rels':`<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
