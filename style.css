@@ -167,6 +167,26 @@ dialog .head button{width:44px;height:44px;display:grid;place-items:center;borde
 .inc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;margin-top:12px}
 .inc>div{padding:14px;border-radius:16px;background:var(--soft)}.inc h3{font-size:16px;font-weight:600}
 .inc p{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0}.inc p span{overflow-wrap:anywhere}.inc p b{font-weight:600;white-space:nowrap}.inc .sum{border-top:1px solid var(--mute);margin-top:6px;padding-top:8px}
+/* quỹ tiết kiệm riêng */
+.save{padding:18px;border-radius:24px;color:#fff3e4;background:linear-gradient(150deg,#6b3518,#48200d 60%,#33160a);container-type:inline-size}
+.save .link{color:#ffcfa6}.save p{font-size:14px;color:#f0d3bb}.save label{font-size:14px}
+.save2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;margin:10px 0 16px}
+.save strong{display:block;font-weight:700;letter-spacing:-.03em;line-height:1.25;white-space:nowrap;font-size:min(42px,calc(48cqw/var(--n,10)))}.save strong.sm{font-size:min(32px,calc(48cqw/var(--n,10)));color:#ffcfa6}
+.save select{min-height:44px;margin-left:6px;padding:0 10px;border:1px solid #ffffff40;border-radius:12px;background:#33160a;color:#fff3e4;font-weight:600;font-size:16px}
+.save .prev{display:flex;gap:8px;align-items:center;min-height:44px;text-align:left;font-size:14px;color:#f0d3bb}.save .prev b{color:#fff3e4;font-weight:600}.save .prev svg{width:18px;height:18px}
+.save .btn{background:#ffffff1f;color:#fff3e4}.save .btn.main{background:#f3a575;color:#1d0f06}
+.sv{width:100%;border-collapse:collapse;font-size:15px}.sv th{text-align:left;font-size:14px;font-weight:600;color:var(--mute);padding:10px 8px}.sv td{padding:8px;border-top:1px solid var(--line)}.sv .r{text-align:right;white-space:nowrap}.sv .d,.sv .t{white-space:nowrap}.sv .w{overflow-wrap:anywhere}
+.sv .a,.sv .s{font-weight:600}.sv .a.thu{color:var(--in)}.sv .mo th{background:var(--soft);color:var(--ink)}.sv .x{text-align:right;white-space:nowrap}.sv .x .btn{min-height:44px;padding:0 12px;margin-left:6px;font-size:14px}.sv .op td{color:var(--mute)}.sv .op .btn{color:var(--ink)}
+#nav #navSave{display:none}
+@media(max-width:767px){.save2{grid-template-columns:minmax(0,1fr)}.save strong,.save strong.sm{font-size:min(38px,calc(96cqw/var(--n,10)))}
+}
+.svBox{container-type:inline-size}
+.save .link{white-space:nowrap}
+@container(max-width:420px){.save .tl{display:none}}
+@media(max-width:359px){.sv tr:not(.mo){column-gap:6px;font-size:14px}.sv .x .btn{padding:0 9px}.sv .s::before{display:block}}
+@container(max-width:760px){.sv,.sv tbody{display:block}.sv thead{display:none}.sv tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-top:1px solid var(--line)}.sv td{padding:0;border:0}
+.sv .mo{grid-template-columns:minmax(0,1fr) auto;background:var(--soft);border:0;border-radius:12px;padding:0 12px}.sv .mo th{padding:10px 0;background:none}.sv .mo th:last-child{display:none}
+.sv .w{grid-area:2/1/auto/4}.sv .mo .r{padding-right:0}.sv .s{grid-area:3/1/auto/3;text-align:left;align-self:center;font-size:14px}.sv .s::before{content:"Lũy kế: ";font-weight:400;color:var(--mute)}.sv .x{grid-area:3/3}}
 /* 3 quỹ */
 .funds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:12px 16px}
 .fund{display:grid;gap:12px;align-content:start;grid-template-columns:minmax(0,1fr)}
@@ -185,7 +205,7 @@ dialog .head button{width:44px;height:44px;display:grid;place-items:center;borde
 .pill{min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:600;font-size:15px}
 @media(max-width:1139px){.funds{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 14px;scroll-padding:0 16px;scrollbar-width:none}.fund{flex:0 0 min(86%,340px);scroll-snap-align:start}}
 @media(max-width:899px){.quick{grid-template-columns:minmax(0,1fr)}.quick.six{grid-template-columns:repeat(2,minmax(0,1fr))}.jars{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:900px){.phone{display:none}#top{position:fixed;inset:0 auto 0 0;width:104px;padding:16px 0 16px 8px;background:light-dark(#fff,#0006);border-right:1px solid var(--line)}#top b{display:none}#acc{height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));gap:10px}
+@media(min-width:900px){.phone{display:none}:root[data-acc=fun] #nav #navSave{display:flex}#top{position:fixed;inset:0 auto 0 0;width:104px;padding:16px 0 16px 8px;background:light-dark(#fff,#0006);border-right:1px solid var(--line)}#top b{display:none}#acc{height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));gap:10px}
 #acc button{border-radius:18px;font-size:14px;gap:10px;margin-right:16px;padding:8px 4px}#acc button svg{display:block;width:28px;height:28px}#acc [aria-pressed=true]{margin-right:6px}}
 @media(max-height:740px){.key{height:44px}.amount input{height:54px;font-size:34px}.amount span{top:13px}dialog form{gap:9px}}
 @media(min-width:900px){
