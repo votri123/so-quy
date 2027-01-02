@@ -573,7 +573,17 @@ $('gDel').onclick=()=>{const u=undo('Đã bỏ mục tiêu.');if(edit(B=>{delete
 $('fTx').onsubmit=e=>{e.preventDefault();submit()};
 for(const d of document.querySelectorAll('dialog')){d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientY<r.top||e.clientX<r.left||e.clientX>r.right||e.clientY>r.bottom)d.close()}});for(const b of d.querySelectorAll('[data-close]'))b.onclick=()=>d.close()}
 const vv=window.visualViewport;
-if(vv){const k=()=>document.documentElement.style.setProperty('--kb',Math.max(0,innerHeight-vv.height-vv.offsetTop)+'px');vv.addEventListener('resize',k);vv.addEventListener('scroll',k)}
+// bàn phím điện thoại: bảng nhập chỉ cao bằng phần màn hình còn nhìn thấy, và ô đang gõ luôn nằm trong phần đó
+function seeField(){
+ const e=document.activeElement,d=e?.closest?.('dialog[open]');if(!d||!/INPUT|SELECT/.test(e.tagName))return;
+ const r=(e.closest('.field')||e).getBoundingClientRect(),b=d.getBoundingClientRect(),low=Math.min(b.bottom,d.querySelector('.acts')?.getBoundingClientRect().top??b.bottom)-8;
+ if(r.top<b.top+8)d.scrollTop-=b.top+8-r.top;else if(r.bottom>low)d.scrollTop+=Math.min(r.bottom-low,r.top-b.top-8);
+}
+if(vv){
+ const k=()=>{if(vv.scale>1.01)return;const s=document.documentElement.style;s.setProperty('--kb',Math.max(0,innerHeight-vv.height-vv.offsetTop)+'px');s.setProperty('--vt',Math.max(0,vv.offsetTop)+'px');s.setProperty('--vh',vv.height+'px');seeField()};
+ vv.addEventListener('resize',k);vv.addEventListener('scroll',k);
+}
+document.addEventListener('focusin',()=>setTimeout(seeField,60));
 
 /* ---------- Khởi động ---------- */
 load();frame();route();

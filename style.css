@@ -120,10 +120,10 @@ details[open] .n{white-space:normal;overflow-wrap:anywhere}
 #plus:active{transform:scale(.92)}#plus svg{width:28px;height:28px;stroke-width:2.4}#plus span{display:none}
 
 /* bảng nhập */
-dialog{width:min(100%,480px);max-width:none;margin:auto auto var(--kb,0px);padding:10px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);max-height:calc(100dvh - 12px);overflow:auto;overscroll-behavior:contain}
+dialog{width:min(100%,480px);max-width:none;margin:auto auto var(--kb,0px);padding:10px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);max-height:calc(var(--vh,100dvh) - 12px);overflow:auto;overscroll-behavior:contain}
 dialog[open]{animation:up .3s cubic-bezier(.2,.9,.25,1)}@keyframes up{from{transform:translateY(100%)}}
 dialog::backdrop{background:#03110ba8}
-dialog .acts{position:sticky;bottom:0;background:var(--bg);padding-top:4px}
+dialog .acts{position:sticky;bottom:0;background:var(--bg);box-shadow:0 40px 0 var(--bg);padding-top:4px}
 dialog form{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 dialog .head button{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--soft)}
 .amount{position:relative;text-align:center}
@@ -237,6 +237,6 @@ body{padding-left:324px}main{max-width:1240px;padding:28px 28px 48px}
 .wide{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.wide>.full{grid-column:1/-1}
 .vault{padding:28px}.vault strong{font-size:min(60px,calc(100cqw/var(--n,10)))}.vault .duo b{font-size:min(22px,calc(46cqw/var(--n,8)))}
 .tot b,.trio b{font-size:16px}
-dialog{margin:auto;border-radius:28px;padding:16px 20px 20px}@keyframes up{from{transform:translateY(16px);opacity:0}}
+dialog{top:var(--vt,0px);bottom:var(--kb,0px);margin:auto;border-radius:28px;padding:16px 20px 20px}@keyframes up{from{transform:translateY(16px);opacity:0}}
 #toast{bottom:28px}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
