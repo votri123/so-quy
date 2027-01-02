@@ -1,7 +1,7 @@
 /* Đồng bộ qua Firebase (tùy chọn). Máy nào cũng giữ bản đầy đủ trong localStorage nên mất mạng vẫn dùng được.
    Trên mạng: collection "soquy"
      thongtin        {v, name, b_<sổ>: JSON {opening, goal}}
-     gd-YYYY-MM      {tx: {"<sổ>|<id>": JSON giao dịch, "loan|<id>", "pay|<id>"}}   (tháng TẠO giao dịch, lấy từ id, nên không đổi khi sửa ngày)
+     gd-YYYY-MM      {tx: {"<sổ>|<id>": JSON giao dịch, "loan|<id>", "pay|<id>", "debt|<id>", "repay|<id>"}}   (tháng TẠO giao dịch, lấy từ id, nên không đổi khi sửa ngày)
    Thay đổi được ghi vào "hàng chờ" trước, chỉ gỡ ra khi máy chủ đã nhận.
    Ai được đọc và ghi do Rules trong Firebase quyết định; cấu hình dưới đây không phải mật khẩu. */
 const Sync=(()=>{
@@ -17,16 +17,16 @@ function flatten(db){
   f['thongtin/b_'+b]=JSON.stringify({opening:x.opening,...(x.goal?{goal:x.goal}:{})});
   for(const[id,t]of Object.entries(x.tx))f[month(id)+'/'+b+'|'+id]=JSON.stringify(t);
  }
- for(const[k,o]of[['loan',db.loans],['pay',db.pays]])for(const[id,x]of Object.entries(o))f[month(id)+'/'+k+'|'+id]=JSON.stringify(x);
+ for(const[k,o]of[['loan',db.loans],['pay',db.pays],['debt',db.debts],['repay',db.repays]])for(const[id,x]of Object.entries(o))f[month(id)+'/'+k+'|'+id]=JSON.stringify(x);
  return f;
 }
 function unflatten(f){
- const j={books:{},loans:{},pays:{}},bk=b=>j.books[b]??={opening:0,tx:{}},js=s=>{try{return JSON.parse(s)}catch{return null}};
+ const j={books:{},loans:{},pays:{},debts:{},repays:{}},bk=b=>j.books[b]??={opening:0,tx:{}},js=s=>{try{return JSON.parse(s)}catch{return null}};
  for(const[k,v]of Object.entries(f)){
   const i=k.indexOf('/'),n=k.slice(i+1);
   if(k==='thongtin/name')j.name=v;
   else if(k.startsWith('thongtin/b_'))Object.assign(bk(n.slice(2)),js(v)||{});
-  else if(n.includes('|')){const p=n.indexOf('|'),h={loan:j.loans,pay:j.pays}[n.slice(0,p)];if(h)h[n.slice(p+1)]=js(v);else bk(n.slice(0,p)).tx[n.slice(p+1)]=js(v)}
+  else if(n.includes('|')){const p=n.indexOf('|'),h={loan:j.loans,pay:j.pays,debt:j.debts,repay:j.repays}[n.slice(0,p)];if(h)h[n.slice(p+1)]=js(v);else bk(n.slice(0,p)).tx[n.slice(p+1)]=js(v)}
  }
  return H.normal(j);
 }
@@ -70,7 +70,7 @@ function start(){
   say(s.metadata.fromCache||Object.keys(queue()).length?'wait':'live');
  },e=>{stop=null;sent={};say('error',why(e))});
 }
-const blank=db=>!Object.keys(db.loans).length&&Object.values(db.books).every(b=>!b.opening&&!b.goal&&!Object.keys(b.tx).length);
+const blank=db=>!Object.keys(db.loans).length&&!Object.keys(db.debts).length&&Object.values(db.books).every(b=>!b.opening&&!b.goal&&!Object.keys(b.tx).length);
 function upload(cloud){put(LINK,'1');put(OUT,null);push({...diff(cloud,flatten(H.db())),'thongtin/v':'2'});start()}
 function useCloud(f){put(OLD,JSON.stringify(H.db()));put(LINK,'1');put(OUT,null);H.replace(unflatten(f));start()}
 async function connect(){
